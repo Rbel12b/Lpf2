@@ -413,15 +413,7 @@ namespace Lpf2
             {
                 LPF2_LOG_D("Port 0x%02X: implicit detach before re-attach.", (int)portNum);
                 m_attachedPortsDevice[portNum] = DeviceType::UNKNOWNDEVICE;
-                auto prevPort = _getPort(portNum);
-                prevPort->m_deviceType = DeviceType::UNKNOWNDEVICE;
-                prevPort->m_modeData.clear();
-                prevPort->m_modeCount = 0;
-                prevPort->m_inModesMask = 0;
-                prevPort->m_outModesMask = 0;
-                prevPort->m_modeCombos.clear();
-                prevPort->m_comboNum = 0;
-                prevPort->m_capabilities = 0;
+                resetPort(*_getPort(portNum));
             }
             DeviceType devType = (DeviceType)message[5]; // | message[6] << 8;
             std::vector<uint8_t> raw;
@@ -450,15 +442,7 @@ namespace Lpf2
         case IOEvent::DETACHED_IO:
         {
             m_attachedPortsDevice[portNum] = DeviceType::UNKNOWNDEVICE;
-            auto port = _getPort(portNum);
-            port->m_deviceType = DeviceType::UNKNOWNDEVICE;
-            port->m_modeData.clear();
-            port->m_modeCount = 0;
-            port->m_inModesMask = 0;
-            port->m_outModesMask = 0;
-            port->m_modeCombos.clear();
-            port->m_comboNum = 0;
-            port->m_capabilities = 0;
+            resetPort(*_getPort(portNum));
             break;
         }
         default:
@@ -879,21 +863,30 @@ namespace Lpf2
         auto it = m_remotePorts.find(portNum);
         if (it != m_remotePorts.end() && it->second)
         {
-            return it->second;
+            return it->second.get();
         }
 
         // Build the Port fully BEFORE publishing it into the map — Hub::update() runs on
         // another task and would deref a half-initialised (or nullptr) entry.
-        Remote::Port *pPort = new Remote::Port(this);
-        if (!pPort)
-        {
-            LPF2_LOG_E("Failed to allocate port.");
-            return nullptr;
-        }
+        auto pPort = std::make_shared<Remote::Port>(this);
         pPort->m_portNum = portNum;
         LPF2_LOG_D("Initializing port.");
         m_remotePorts[portNum] = pPort;
-        return pPort;
+        return pPort.get();
+    }
+
+    void Hub::resetPort(Remote::Port &port)
+    {
+        port.m_deviceType = DeviceType::UNKNOWNDEVICE;
+        port.m_lastDevType = DeviceType::UNKNOWNDEVICE; // re-send the default mode on re-attach
+        port.m_modeData.clear();
+        port.m_modeCount = 0;
+        port.m_inModesMask = 0;
+        port.m_outModesMask = 0;
+        port.m_modeCombos.clear();
+        port.m_comboNum = 0;
+        port.m_capabilities = 0;
+        port.notifyUnplugged();
     }
 
     bool Hub::checkLenght(const std::vector<uint8_t> &message, size_t lenght)
@@ -909,6 +902,14 @@ namespace Lpf2
     void Hub::onDisconnect()
     {
         m_attachedPortsDevice.clear();
+        // The hub forgets its port setup on disconnect: report every device
+        // unplugged. update() detaches them; on reconnect ATTACHED_IO
+        // re-attaches the same objects with a fresh init().
+        for (auto &[_, port] : m_remotePorts)
+        {
+            if (port)
+                resetPort(*port);
+        }
     }
 
     void Hub::setHubNameProp(std::string name)
@@ -950,8 +951,17 @@ namespace Lpf2
             m_bleServerAddress = nullptr;
         }
 
-        std::for_each(m_remotePorts.begin(), m_remotePorts.end(), [](std::pair<PortNum, Port *> pair)
-                      { delete pair.second; });
+        // Ports are shared and may outlive the hub: cut them loose (members
+        // no-op from now on) and detach their devices.
+        for (auto &[_, port] : m_remotePorts)
+        {
+            if (!port)
+                continue;
+            port->m_remote = nullptr;
+            resetPort(*port);
+            port->syncDevice(false);
+        }
+        m_remotePorts.clear();
         if (m_bleAdvertiseDeviceCallback)
         {
             delete m_bleAdvertiseDeviceCallback;
@@ -1024,14 +1034,15 @@ namespace Lpf2
 
     void Hub::update()
     {
-        if (!isConnected())
-            return;
-
+        // Also while disconnected, so the ports detach their devices.
         for (auto &[_, port] : m_remotePorts)
         {
             if (port)
                 port->update();
         }
+
+        if (!isConnected())
+            return;
 
         if (m_pendingRequest.valid && LPF2_GET_TIME() - m_pendingRequest.sentTime >= 200)
         {
@@ -1098,9 +1109,13 @@ namespace Lpf2
         writeValue(MessageType::HUB_ACTIONS, {(uint8_t)HubActionType::SWITCH_OFF_HUB});
     }
 
-    Port *Hub::getPort(PortNum portNum)
+    std::shared_ptr<Port> Hub::getPort(PortNum portNum)
     {
-        return static_cast<Port *>(_getPort(portNum));
+        _getPort(portNum);
+        auto it = m_remotePorts.find(portNum);
+        if (it == m_remotePorts.end())
+            return nullptr;
+        return it->second;
     }
 
     int Hub::setPortMode(PortNum portNum, uint8_t mode, uint32_t delta, bool notify)
@@ -1416,7 +1431,7 @@ namespace Lpf2
         oss << "Battery voltage: " << getHubPropStr(HubPropertyType::BATTERY_VOLTAGE) << "\n";
         oss << "Button state: " << getHubPropStr(HubPropertyType::BUTTON) << "\n";
         oss << "Devices:" << "\n";
-        std::for_each(m_remotePorts.begin(), m_remotePorts.end(), [&oss](std::pair<PortNum, Port *> pair)
+        std::for_each(m_remotePorts.begin(), m_remotePorts.end(), [&oss](const std::pair<const PortNum, std::shared_ptr<Remote::Port>> &pair)
                       {
         oss << pair.second->getInfoStr();
         oss << "\n"; });

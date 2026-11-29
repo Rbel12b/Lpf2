@@ -70,18 +70,29 @@ port:
 | Unplug (`isDeviceConnected()` false, or type unknown) | kept by the port, detached | `false` | `false` |
 | Re-plug, same factory matches (same motor, another encoder motor, ...) | **same object** re-attached, `init()` re-run | `true` | `false` |
 | Type change without unplug, same factory | same object, `init()` re-run | `true` | `false` |
+| Unplug reported by the port (`notifyUnplugged()`: remote `DETACHED_IO` / BLE disconnect, expander sub-port detach, virtual attach / detach), even if the device is back before the next `update()` | detached, then re-attached with `init()` re-run if a device of the same kind is back | — | `false` |
+| Parent unplugged (port expander unplugged, BLE link to a remote hub lost) | devices on its ports detach | `false` | `false` |
 | Another kind of device plugged in | removed; `device()` builds a new one | `false` | `true` |
 | Port destroyed | removed | `false` | `true` |
 
 `update()` performs the detach / re-attach / remove steps on every tick,
 so a held handle comes back to life on re-plug without calling `device()`
 again. `update()` never constructs a new device; `device()` does that
-lazily. While detached, `device()` returns an empty pointer.
+lazily and leaves a kept device alone (tracking runs on the polling task
+only, so `init()` and the hooks never race with the port's data
+handling). While detached, `device()` returns an empty pointer.
+
+Devices are always owned through `std::shared_ptr` and derive from
+`std::enable_shared_from_this<Device>`, so `weak_from_this()` /
+`shared_from_this()` work from `init()` on (a port expander gives its
+sub-ports a weak reference to itself this way).
 
 On removal the port drops its own reference, fires the protected
 `Device::_onRemoved()` hook once (the port is still alive at that point),
 and the object is freed once the last caller lets go of it. A removed
-device never becomes live again.
+device never becomes live again. On a plain unplug the port fires the
+protected `Device::_onDetached()` hook instead (once per attached →
+detached transition).
 
 Every member of a port-backed device starts with an `_exists()` check and
 **fails silently** while it is `false`: setters/commands do nothing,
@@ -103,6 +114,18 @@ motor->_removed();               // true: get the sensor with port.device()
 serialised by a per-port mutex, and the device pointer by another, so the
 handle can be fetched from one task while another task polls the port.
 
+### Rules for port implementations
+
+- Call the protected `notifyUnplugged()` wherever the port learns of an
+  unplug or link loss. The next `syncDevice()` then detaches the kept
+  device, and re-runs its `init()` if a device of the same kind is
+  already back — so an unplug and re-plug that both land between two
+  `update()` calls are not missed.
+- Ports handed out by a parent object (`Hub::getPort()`,
+  `PortExpander::getPort()`) are `std::shared_ptr`s and may outlive the
+  parent: hold only a weak / nullable reference to it and no-op once it
+  is gone.
+
 ### Rules for device implementations
 
 - Start every member that touches `m_port` (or anything else owned by the
@@ -114,6 +137,10 @@ handle can be fetched from one task while another task polls the port.
 - Make `init()` idempotent: it runs again on every re-plug of the same
   object. Keep sub-objects that callers may hold (e.g. `PortExpander`
   keeps its sub-ports and only resets their connection state).
+- If the device owns ports of its own, propagate an unplug in
+  `_onDetached()` and a removal in `_onRemoved()` (e.g. `PortExpander`
+  reports its sub-ports unplugged so their devices detach). Both hooks run
+  on the polling task and must not block.
 
 ## Capabilities
 

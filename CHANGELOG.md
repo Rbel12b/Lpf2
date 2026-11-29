@@ -29,26 +29,64 @@ tracks the physical port across unplug / re-plug:
   checks `_exists()` first. `init()` must be idempotent (re-run on each
   re-plug).
 - `Port::update()` now tracks the kept device (detach / re-attach /
-  remove) but still never constructs new ones; `device()` does that.
-  A device-type change seen without a disconnect in between is handled
-  like a re-plug.
+  remove) but still never constructs new ones; `device()` does that and
+  leaves a kept device alone, so tracking (and `init()`) runs on the
+  polling task only. A device-type change seen without a disconnect in
+  between is handled like a re-plug.
+- New protected `Port::notifyUnplugged()`: ports call it when they learn
+  of an unplug / link loss. The next sync detaches the device and re-runs
+  `init()` if the same kind is already back, so an unplug + re-plug
+  between two `update()` calls is not missed.
+- New protected `Device::_onDetached()` hook, fired on each attached →
+  detached transition (not on removal).
+- `Device` derives from `std::enable_shared_from_this<Device>`; a new
+  device is owned by a `shared_ptr` before its first `init()`, so
+  `weak_from_this()` works there.
 - `Port::~Port()` removes the attached device.
 - `syncDevice()` (tracking logic) is serialised by `m_syncMutex`; the
   device pointer itself by `m_deviceMutex`. Removal and release of the
   old device happen outside the pointer lock.
 
-### `Virtual::Port` no longer owns the emulated device
+### Shared ports and emulated devices
 
-`attachDevice()` used to put the caller's `Virtual::Device` into the
-port's owning device slot, so it was deleted by the port **and** by its
-real owner (`HubEmulation`, MicroPython wrapper) — a double free on
-detach. The emulated device is now only referenced; `device()` returns a
-port-owned typed device (`HubLED`, `EncoderMotor`, `PortExpander`, ...)
-resolved through the factories, like on every other port.
-`attachDevice()` / `detachDevice()` act as plug / unplug for that typed
-device (re-attach on same kind, detach on detach).
-`Virtual::Port::_update()` forwards to the emulated device's `update()`
-(previously reached through the device slot).
+Every API that hands out or stores a port or emulated device another
+party also holds now uses `std::shared_ptr`, so nothing has to outlive
+anything else:
+
+- `Hub::getPort()` returns `std::shared_ptr<Port>`. A `Remote::Port` may
+  outlive its `Hub`; it is then inert (members no-op, devices detached).
+- `PortExpanderControl::getPort()` / `PortExpander::getPort()` (Lpf2-ext)
+  return `std::shared_ptr<Port>`. Sub-ports keep only a weak reference to
+  the expander and are inert once it is gone.
+- `HubEmulation::attachPort()` takes `std::shared_ptr<Port>`; the built-in
+  ports / devices are shared too.
+- `Virtual::Port::attachDevice()` and `Local::EmulatedPort::attachDevice()`
+  take `std::shared_ptr<Virtual::Device>`. Ports unhook their value
+  callback from the device on detach / destruction.
+- `Virtual::PortExpanderDevice::attachPort()` (Lpf2-ext) takes
+  `std::shared_ptr<Port>`.
+
+`Virtual::Port::attachDevice()` used to put the caller's `Virtual::Device`
+into the port's owning device slot, so it was deleted by the port **and**
+by its real owner (`HubEmulation`, MicroPython wrapper) — a double free on
+detach. `device()` now returns a typed device (`HubLED`, `EncoderMotor`,
+`PortExpander`, ...) resolved through the factories, like on every other
+port. `attachDevice()` / `detachDevice()` act as plug / unplug for it
+(attach always counts as a re-plug: same kind → same object, fresh
+`init()`). `Virtual::Port::_update()` forwards to the emulated device's
+`update()`.
+
+### Devices follow BLE reconnects and port expander re-plugs
+
+- **Remote hub**: on BLE disconnect every `Remote::Port` reports no
+  device (the hub forgets its setup), so held devices detach.
+  `Hub::update()` now polls the ports also while disconnected. On
+  reconnect `ATTACHED_IO` re-attaches the same objects with a fresh
+  `init()` and the default mode is selected again. A re-reported port
+  without `DETACHED_IO` (implicit detach) also re-runs `init()`.
+- **Port expander** (Lpf2-ext): unplugging the expander detaches the
+  devices on its sub-ports (`_onDetached()`); re-plugging re-attaches
+  them. Removing the expander for good leaves its sub-ports inert.
 
 ### Breaking changes
 
@@ -64,15 +102,33 @@ device (re-attach on same kind, detach on detach).
 - Custom `PortDevice` subclasses should start every member that touches
   `m_port` with `if (!_exists()) return ...;` and move port cleanup from
   the destructor to `_onRemoved()`.
+- `Hub::getPort()` returns `std::shared_ptr<Port>` instead of `Port *`.
+- `HubEmulation::attachPort()` takes `std::shared_ptr<Port>`.
+- `Virtual::Port::attachDevice()` takes `std::shared_ptr<Virtual::Device>`
+  instead of `Virtual::Device *`; `Local::EmulatedPort::attachDevice()`
+  takes it instead of `Virtual::Device &`.
+- Lpf2-ext: `PortExpander::getPort()` returns `std::shared_ptr<Port>`;
+  `Virtual::PortExpanderDevice::attachPort()` takes `std::shared_ptr<Port>`;
+  `PortExpander::Port`'s constructor takes `std::weak_ptr<Device>`.
+- `Port::device()` no longer detaches / re-attaches a kept device; only
+  `update()` (and plug-style calls like `Virtual::Port::attachDevice()`)
+  do.
+- `Port::swapDevice()` (protected) takes `std::shared_ptr<Device>`.
 
 ```cpp
 // before
 if (auto *dev = portA.device()) { ... }
 auto *m = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev);
+Lpf2::Virtual::GenericDevice led(Lpf2::DeviceDescriptors::HUB_LED);
+ledPort.attachDevice(&led);
+emu.attachPort(Lpf2::PortNum(0), &localPort);
 
 // after
 if (auto dev = portA.device()) { ... }
 auto *m = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev.get());
+auto led = std::make_shared<Lpf2::Virtual::GenericDevice>(Lpf2::DeviceDescriptors::HUB_LED);
+ledPort.attachDevice(led);
+emu.attachPort(Lpf2::PortNum(0), localPort); // std::shared_ptr<Lpf2::Port>
 ```
 
 ## 2.8.1 — 2026-10-03

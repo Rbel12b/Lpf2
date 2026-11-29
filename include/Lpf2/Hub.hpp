@@ -18,6 +18,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include "Lpf2/config.hpp"
 #include "Lpf2/LWPConst.hpp"
 #include "Lpf2/Util/RateLimiter.hpp"
@@ -65,6 +67,9 @@ namespace Lpf2
 
         Remote::Port *_getPort(PortNum portNum);
 
+        /// Forget the device on @p port (detach / link loss) and report the unplug.
+        static void resetPort(Remote::Port &port);
+
         /**
          * @brief check the lenght of a message, and prints an error to the log
          * @returns true if the message is smaller than the given length
@@ -93,7 +98,15 @@ namespace Lpf2
 
         void shutDownHub();
 
-        Port *getPort(PortNum portNum);
+        /**
+         * @brief Port @p portNum of the remote hub (created on first use).
+         *
+         * Shared ownership: the port may outlive this Hub. Across a BLE
+         * disconnect / reconnect the port keeps tracking its device like a
+         * local port across unplug / re-plug; after the Hub is destroyed it
+         * is inert (members no-op, devices detached).
+         */
+        std::shared_ptr<Port> getPort(PortNum portNum);
         int setPortMode(PortNum portNum, uint8_t mode, uint32_t delta, bool notify = true);
         int setPortModeCombo(PortNum portNum, uint8_t comboIdx, const std::vector<uint8_t> &nibblePairs, const std::vector<uint32_t> &deltasPerMode);
 
@@ -116,7 +129,7 @@ namespace Lpf2
         void setName(std::string name);
 
     private:
-        std::unordered_map<PortNum, Remote::Port *> m_remotePorts;
+        std::unordered_map<PortNum, std::shared_ptr<Remote::Port>> m_remotePorts;
         std::unordered_map<PortNum, DeviceType> m_attachedPortsDevice; // Ports with attached devices
 
         std::vector<uint8_t> m_hubProperty[(unsigned int)HubPropertyType::END];

@@ -23,6 +23,7 @@
 #include "Lpf2/DeviceDesc.hpp"
 #include "Lpf2/Util/mutex.hpp"
 #include <memory>
+#include <atomic>
 
 namespace Lpf2
 {
@@ -89,10 +90,10 @@ namespace Lpf2
 
         /**
          * @brief Run device-factory resolution.
-         * Detaches the device on unplug, re-attaches it on re-plug of the
-         * same kind, removes it on a different kind, and constructs a new
-         * typed Device via DeviceRegistry when none is kept. Called from
-         * device(); rarely needs to be called directly.
+         * Constructs a typed Device via DeviceRegistry when none is kept and
+         * a handled device is plugged in. Tracking of a kept device (detach,
+         * re-attach, removal) is left to `update()`. Called from device();
+         * rarely needs to be called directly.
          */
         void manageDevice() { syncDevice(true); }
 
@@ -438,7 +439,7 @@ namespace Lpf2
          * drops the port's reference to it. The old object is freed once no
          * consumer holds a shared_ptr to it any more.
          */
-        void swapDevice(Device *newDev, const DeviceFactory *factory = nullptr);
+        void swapDevice(std::shared_ptr<Device> newDev, const DeviceFactory *factory = nullptr);
 
         /**
          * @brief Bring the kept device in line with what is plugged in.
@@ -446,7 +447,11 @@ namespace Lpf2
          * Unplugged (or type still unknown) → detach. Plugged in and the
          * kept device's factory still matches → re-attach the same object
          * and re-run `init()`. Otherwise → remove it, and if @p create,
-         * construct a new one through the factories.
+         * construct a new one through the factories. With @p create
+         * (from `device()`) a kept device is left alone — only `update()`
+         * and plug/unplug-style calls track it. An unplug reported by
+         * `notifyUnplugged()` since the last call counts as unplug + re-plug
+         * even if the device type never read as unknown here.
          * Ports that change device without polling (e.g. Virtual::Port
          * attach/detach) call this with `create = false`.
          */
@@ -455,15 +460,29 @@ namespace Lpf2
         /// First registered factory matching the port's current device.
         const DeviceFactory *findFactory() const;
 
+        /**
+         * @brief Record that the physical device went away.
+         *
+         * Call wherever the subclass learns of an unplug / link loss (remote
+         * DETACHED_IO, BLE disconnect, expander sub-port detach). The next
+         * `syncDevice()` then detaches the kept device and, if a device of
+         * the same kind is already back, re-attaches it with a fresh
+         * `init()` — so a disconnect and reconnect that both land between
+         * two `update()` calls are not missed. Thread-safe.
+         */
+        void notifyUnplugged() { m_unplugCount.fetch_add(1); }
+
         std::shared_ptr<Device> m_device;
-        const DeviceFactory *m_deviceFactory = nullptr; ///< factory that built m_device
-        DeviceType m_attachedType = DeviceType::UNKNOWNDEVICE; ///< port type when m_device was last attached
+        const DeviceFactory *m_deviceFactory = nullptr; // factory that built m_device
+        DeviceType m_attachedType = DeviceType::UNKNOWNDEVICE; // port type when m_device was last attached
+        std::atomic<uint32_t> m_unplugCount{0}; // bumped by notifyUnplugged()
+        uint32_t m_seenUnplugCount = 0;         // m_unplugCount at the last syncDevice(); guarded by m_syncMutex
 #if defined(LPF2_USE_FREERTOS)
         mutable Lpf2::Utils::Mutex m_deviceMutex = LPF2_MUTEX_CREATE();
-        Lpf2::Utils::Mutex m_syncMutex = LPF2_MUTEX_CREATE(); ///< serialises syncDevice()
+        Lpf2::Utils::Mutex m_syncMutex = LPF2_MUTEX_CREATE(); // serialises syncDevice()
 #else
         mutable Lpf2::Utils::Mutex m_deviceMutex;
-        Lpf2::Utils::Mutex m_syncMutex; ///< serialises syncDevice()
+        Lpf2::Utils::Mutex m_syncMutex; // serialises syncDevice()
 #endif
 
         bool m_disabled = false;

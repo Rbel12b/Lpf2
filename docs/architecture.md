@@ -58,6 +58,23 @@ include/Lpf2/
 | `Remote::Port` | Proxy to a device attached to a LEGO Hub over BLE |
 | `Virtual::Port` | Port inside a hub-emulation context |
 
+### Ownership
+
+Objects that more than one party holds are shared through `std::shared_ptr`;
+none of them has to outlive another:
+
+| Holder | Shares |
+| --- | --- |
+| `Port::device()` | the typed `Device` (tracks unplug / re-plug, see [device-manager.md](device-manager.md#device-lifetime--invalidation)) |
+| `Hub::getPort()` | a `Remote::Port` (inert once the `Hub` is gone) |
+| `PortExpander::getPort()` | a `PortExpander::Port` (weak link to the expander; inert once it is gone) |
+| `HubEmulation::attachPort()` | the attached `Port` |
+| `Virtual::Port::attachDevice()`, `Local::EmulatedPort::attachDevice()` | the emulated `Virtual::Device` |
+| `Virtual::PortExpanderDevice::attachPort()` | the attached `Port` |
+
+Whoever installs a callback capturing `this` on a shared object removes it
+when it lets go (detach, removal, destruction).
+
 ### Device
 
 `Device` (in `Device.hpp`) is a typed wrapper around a `Port`. `PortDevice` (also in `Port.hpp`) bridges them: it forwards all `Device` interface calls to the underlying `Port`, so `DeviceManager` can manage any port type uniformly.

@@ -24,7 +24,7 @@ Use this when you want a hub emulated by `HubEmulation` to expose a device on on
 - `isDeviceConnected()` returns `true` when a device is attached
 - When the device raises a value change (via its `ValueChangeCallback`), the port refreshes its cached mode data and fires its own value-change callback, which `HubEmulation` uses to push `PORT_VALUE_SINGLE` / combined updates to subscribed clients
 
-On `attachDevice(Device*)` the port copies the device's static descriptor fields into itself:
+On `attachDevice(std::shared_ptr<Device>)` the port copies the device's static descriptor fields into itself:
 
 ```text
 m_deviceType, m_modeData, m_modeCombos,
@@ -34,9 +34,12 @@ m_fwVersion, m_hwVersion
 
 These are what the emulated hub reports in `PortInformation` / `PortModeInformation` responses.
 
-The attached `Virtual::Device` is **not** owned by the port — the caller
-that attached it keeps ownership (e.g. `HubEmulation` for its built-in
-devices). `port.update()` forwards to the emulated device's `update()`.
+The port **shares ownership** of the attached `Virtual::Device`
+(`std::shared_ptr`); the caller may drop its own reference. On detach,
+re-attach of another device, or port destruction the port unhooks its
+value-change callback from the device, so a device that outlives the port
+never calls back into it. `port.update()` forwards to the emulated
+device's `update()`.
 
 `port.device()` does not return the emulated device. Like every other
 port, it returns a port-owned typed device (`HubLED`, `EncoderMotor`,
@@ -44,7 +47,8 @@ port, it returns a port-owned typed device (`HubLED`, `EncoderMotor`,
 device type; that typed device talks to the emulated one through the
 port. `attachDevice()` / `detachDevice()` act as plug / unplug for it:
 detach leaves it detached (`_exists()` false), attaching a device of the
-same kind re-attaches the same object, attaching another kind removes it.
+same kind re-attaches the same object (with a fresh `init()`, also on a hot
+swap without a detach), attaching another kind removes it.
 
 ## Virtual::Device
 
@@ -106,21 +110,21 @@ task with the same arguments the NimBLE callback received.
 
 Lpf2::HubEmulation hub("Technic Hub", Lpf2::HubType::CONTROL_PLUS_HUB);
 
-Lpf2::Virtual::Port    tempPort;
-Lpf2::Virtual::GenericDevice tempDevice(Lpf2::DeviceDescriptors::TEMPERATURE_SENSOR);
+auto tempPort = std::make_shared<Lpf2::Virtual::Port>();
+auto tempDevice = std::make_shared<Lpf2::Virtual::GenericDevice>(Lpf2::DeviceDescriptors::TEMPERATURE_SENSOR);
 
 void setup()
 {
     Lpf2::DeviceDescRegistry::registerDefault();
 
-    tempDevice.setWriteDataCallback(
+    tempDevice->setWriteDataCallback(
         [](uint8_t mode, const std::vector<uint8_t> &data, void *ud) {
             // host wrote something (e.g. mode-specific config)
             return 0;
         });
 
-    tempPort.attachDevice(&tempDevice);
-    hub.attachPort(Lpf2::PortNum(Lpf2::ControlPlusHubPort::TEMP), &tempPort);
+    tempPort->attachDevice(tempDevice);
+    hub.attachPort(Lpf2::PortNum(Lpf2::ControlPlusHubPort::TEMP), tempPort);
 
     hub.start();
 }
@@ -130,7 +134,7 @@ void loop()
     vTaskDelay(pdMS_TO_TICKS(100));
 
     int16_t degC = readTemperature();
-    tempDevice.setModeData(0, {
+    tempDevice->setModeData(0, {
         (uint8_t)(degC & 0xFF),
         (uint8_t)((degC >> 8) & 0xFF),
     });
@@ -139,7 +143,7 @@ void loop()
 }
 ```
 
-Lifetime rule (from `HubEmulation::attachPort`): the port object must outlive the `HubEmulation` instance. The same applies to the `Virtual::Device` attached to it.
+Lifetime: `HubEmulation::attachPort` and `Virtual::Port::attachDevice` take `std::shared_ptr`s and share ownership, so neither the port nor the device has to outlive the `HubEmulation` instance.
 
 ## Usage — custom Virtual::Device subclass
 
@@ -172,9 +176,9 @@ private:
 
 ## Built-in ports
 
-`HubEmulation::setUseBuiltInDevices(true)` calls `initBuiltInPorts()` + `initBuiltInDevices()`, which for `CONTROL_PLUS_HUB` create a `Virtual::Port` + `Virtual::GenericDevice` pair on each internal port (accelerometer, gyro, LED, current, voltage, temperature, tilt, gesture) using descriptors from `DeviceDescriptors`. Those ports and devices are owned by `HubEmulation` and destroyed with it.
+`HubEmulation::setUseBuiltInDevices(true)` calls `initBuiltInPorts()` + `initBuiltInDevices()`, which for `CONTROL_PLUS_HUB` create a `Virtual::Port` + `Virtual::GenericDevice` pair on each internal port (accelerometer, gyro, LED, current, voltage, temperature, tilt, gesture) using descriptors from `DeviceDescriptors`. `HubEmulation` holds shared references to those ports and devices and drops them when it is destroyed.
 
-For your own ports, you own the lifetime; use `attachPort` before `hub.start()`.
+For your own ports, pass a `std::shared_ptr` to `attachPort` before `hub.start()`; the emulation shares ownership.
 
 ## Notes
 

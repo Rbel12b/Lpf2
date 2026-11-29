@@ -102,7 +102,8 @@ and return a neutral default when it is `false`: callers may keep a
 replaced it. `init()` runs again whenever the same object is re-attached
 on re-plug, so keep it idempotent. If the device registers anything on
 the port (e.g. `m_port.setValueChangeCallback`), undo it by overriding
-`_onRemoved()`, not in the destructor. See
+`_onRemoved()`, not in the destructor. A device that owns ports of its
+own propagates an unplug in `_onDetached()`. See
 [device-manager.md](device-manager.md#device-lifetime--invalidation).
 
 ## 3. Multiple capabilities

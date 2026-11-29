@@ -430,7 +430,8 @@ namespace Lpf2
             LPF2_LOG_W("Port information request for unattached port %d", portNum);
             return;
         }
-        Port *port = m_attachedPorts[portNum];
+        std::shared_ptr<Port> portRef = m_attachedPorts[portNum]; // keeps it alive if re-attached meanwhile
+        Port *port = portRef.get();
         // DeviceType deviceType = port->getDeviceType();
         uint8_t informationType = message[(uint8_t)MessageByte::OPERATION];
 
@@ -479,7 +480,8 @@ namespace Lpf2
             LPF2_LOG_W("Port information request for unattached port %d", portNum);
             return;
         }
-        Port *port = m_attachedPorts[portNum];
+        std::shared_ptr<Port> portRef = m_attachedPorts[portNum]; // keeps it alive if re-attached meanwhile
+        Port *port = portRef.get();
         // DeviceType deviceType = port->getDeviceType();
         uint8_t modeNum = message[(uint8_t)MessageByte::OPERATION];
         ModeInfoType modeInfoType = (ModeInfoType)message[(uint8_t)MessageByte::SUB_COMMAND];
@@ -574,7 +576,8 @@ namespace Lpf2
             LPF2_LOG_W("Port input format setup (single) for unattached port %d", portNum);
             return;
         }
-        Port *port = m_attachedPorts[portNum];
+        std::shared_ptr<Port> portRef = m_attachedPorts[portNum]; // keeps it alive if re-attached meanwhile
+        Port *port = portRef.get();
         uint8_t modeNum = message[(uint8_t)MessageByte::OPERATION];
 
         PortInputSetupSingle setup;
@@ -611,7 +614,8 @@ namespace Lpf2
             LPF2_LOG_W("Port input format setup (combined) for unattached port %d", portNum);
             return;
         }
-        Port *port = m_attachedPorts[portNum];
+        std::shared_ptr<Port> portRef = m_attachedPorts[portNum]; // keeps it alive if re-attached meanwhile
+        Port *port = portRef.get();
         uint8_t subCmd = message[(uint8_t)MessageByte::OPERATION];
 
         auto &setup = m_portSetupCombined[portNum];
@@ -774,7 +778,8 @@ namespace Lpf2
             LPF2_LOG_W("Port output command for unattached port %d", portNum);
             return;
         }
-        Port *port = m_attachedPorts[portNum];
+        std::shared_ptr<Port> portRef = m_attachedPorts[portNum]; // keeps it alive if re-attached meanwhile
+        Port *port = portRef.get();
         // uint8_t startupAndCompletion = message[(uint8_t)MessageByte::OPERATION];
         PortOutputSubCommand subcommand = (PortOutputSubCommand)message[(uint8_t)MessageByte::SUB_COMMAND];
         std::vector<uint8_t> payload(message.begin() + 6, message.end());
@@ -916,7 +921,7 @@ namespace Lpf2
 #define INIT_PORT(portNum)                   \
     do                                       \
     {                                        \
-        auto port = new Virtual::Port();     \
+        auto port = std::make_shared<Virtual::Port>(); \
         attachPort((PortNum)portNum, port);  \
         m_ownedPorts[(PortNum)portNum] = port; \
     } while (0)
@@ -949,7 +954,7 @@ namespace Lpf2
     do                                                  \
     {                                                   \
         auto &port = *(m_ownedPorts[(PortNum)portNum]);   \
-        auto device = new Virtual::GenericDevice(desc); \
+        auto device = std::make_shared<Virtual::GenericDevice>(desc); \
         port.attachDevice(device);                      \
         m_ownedDevices.push_back(device);                 \
     } while (0)
@@ -995,22 +1000,9 @@ namespace Lpf2
 
     void HubEmulation::destroyBuiltIn()
     {
-        for (auto &port : m_ownedPorts)
-        {
-            if (port.second)
-            {
-                delete port.second;
-            }
-        }
+        // Shared: drop our references; a port still in m_attachedPorts (or
+        // held elsewhere) stays valid until it is replaced / released.
         m_ownedPorts.clear();
-        for (auto &device : m_ownedDevices)
-        {
-            if (device)
-            {
-                delete device;
-                device = nullptr;
-            }
-        }
         m_ownedDevices.clear();
     }
 
@@ -1110,7 +1102,7 @@ namespace Lpf2
         resetHubAlerts();
     }
 
-    void HubEmulation::attachPort(PortNum portNum, Port *port)
+    void HubEmulation::attachPort(PortNum portNum, std::shared_ptr<Port> port)
     {
         if (m_attachedPorts.find(portNum) != m_attachedPorts.end())
         {
@@ -1122,7 +1114,7 @@ namespace Lpf2
             return;
         }
         m_connectedDevices[portNum] = false;
-        m_attachedPorts[portNum] = port;
+        m_attachedPorts[portNum] = std::move(port);
     }
 
     void HubEmulation::writeResponse(MessageType messageType, std::vector<uint8_t> payload)
@@ -1198,7 +1190,7 @@ namespace Lpf2
         std::for_each(m_attachedPorts.begin(), m_attachedPorts.end(),
                       [this](auto &pair)
                       {
-                          this->checkPort(pair.first, pair.second);
+                          this->checkPort(pair.first, pair.second.get());
                       });
 
         if (now - m_lastRssiUpdate >= 5000)

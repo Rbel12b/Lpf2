@@ -3,19 +3,29 @@
 
 namespace Lpf2::Local
 {
-    void EmulatedPort::attachDevice(Lpf2::Virtual::Device &device)
+    EmulatedPort::~EmulatedPort()
+    {
+        detachDevice();
+    }
+
+    void EmulatedPort::attachDevice(std::shared_ptr<Lpf2::Virtual::Device> device)
     {
         if (m_device)
         {
             LPF2_LOG_W("Device already attached to port, detaching it first");
             detachDevice();
         }
-        m_device = &device;
+        if (!device)
+            return;
+        m_device = std::move(device);
         m_device->setValueChangeCallback(std::bind(&EmulatedPort::deviceValueChangeCallback, this, std::placeholders::_1));
     }
 
     void EmulatedPort::detachDevice()
     {
+        // The device may outlive this port: drop the callback capturing `this`.
+        if (m_device)
+            m_device->setValueChangeCallback(nullptr);
         m_device = nullptr;
         m_comboPairs.clear();
     }

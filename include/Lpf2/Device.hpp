@@ -20,6 +20,7 @@
 #include "Lpf2/config.hpp"
 #include "Lpf2/LWPConst.hpp"
 #include <atomic>
+#include <memory>
 
 using DeviceCapabilityId = uint32_t;
 
@@ -27,7 +28,12 @@ namespace Lpf2
 {
     class Port;
 
-    class Device
+    /**
+     * Devices are always owned through `std::shared_ptr` (the Port and every
+     * consumer share them), so `shared_from_this()` / `weak_from_this()` are
+     * available from `init()` on.
+     */
+    class Device : public std::enable_shared_from_this<Device>
     {
         friend class Port;
 
@@ -104,9 +110,24 @@ namespace Lpf2
          */
         virtual void _onRemoved() {}
 
+        /**
+         * @brief Hook fired by the Port when this device goes from attached to
+         * detached (unplug), right after `_exists()` turned `false`.
+         *
+         * Not fired on permanent removal (`_onRemoved()` covers that). Override
+         * to propagate the unplug to anything the device owns (e.g. a port
+         * expander detaches the devices on its sub-ports). Must not block;
+         * runs on the task that polls the port. Default: no-op.
+         */
+        virtual void _onDetached() {}
+
     private:
         /// Called by Port on unplug: device kept, members no-op.
-        void _detach() { m_exists = false; }
+        void _detach()
+        {
+            if (m_exists.exchange(false) && !m_removed.load())
+                _onDetached();
+        }
 
         /// Called by Port on re-plug, before init(). No-op once removed.
         bool _attach()

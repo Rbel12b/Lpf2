@@ -17,142 +17,184 @@
 
 #include "Lpf2/Virtual/Port.hpp"
 #include <memory>
+#include <utility>
 
 namespace Lpf2::Virtual
 {
+    Port::~Port()
+    {
+        if (auto dev = emulated())
+            dev->setValueChangeCallback(nullptr);
+    }
+
+    std::shared_ptr<Virtual::Device> Port::emulated() const
+    {
+        Lpf2::Utils::MutexLock lock(m_emulatedMutex);
+        return m_emulatedDevice;
+    }
+
     void Port::_update()
     {
-        if (m_emulatedDevice)
-            m_emulatedDevice->update();
+        if (auto dev = emulated())
+            dev->update();
     }
 
     int Port::writeData(uint8_t modeNum, const std::vector<uint8_t> &data)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return 0;
-        return m_emulatedDevice->writeData(modeNum, data);
+        return dev->writeData(modeNum, data);
     }
 
     bool Port::isDeviceConnected()
     {
-        return (bool)m_emulatedDevice;
+        return (bool)emulated();
     }
 
     int Port::setMode(uint8_t mode, float delta)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return 1;
         storeModeDelta(mode, delta);
-        return m_emulatedDevice->setMode(mode);
+        return dev->setMode(mode);
     }
 
     int Port::setModeCombo(uint8_t idx, const std::vector<float>& deltas)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return 1;
         storeComboDeltas(idx, deltas);
-        return m_emulatedDevice->setModeCombo(idx);
+        return dev->setModeCombo(idx);
     }
 
     void Port::startPower(int8_t pw)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return;
-        m_emulatedDevice->startPower(pw);
+        dev->startPower(pw);
     }
 
     void Port::setAccTime(uint16_t accTime, AccelerationProfile accProfile)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return;
-        m_emulatedDevice->setAccTime(accTime, accProfile);
+        dev->setAccTime(accTime, accProfile);
     }
 
     void Port::setDecTime(uint16_t decTime, AccelerationProfile decProfile)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return;
-        m_emulatedDevice->setDecTime(decTime, decProfile);
+        dev->setDecTime(decTime, decProfile);
     }
 
     void Port::startSpeed(int8_t speed, uint8_t maxPower, uint8_t useProfile)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return;
-        m_emulatedDevice->startSpeed(speed, maxPower, useProfile);
+        dev->startSpeed(speed, maxPower, useProfile);
     }
 
     void Port::startSpeedForTime(uint16_t time, int8_t speed, uint8_t maxPower, BrakingStyle endState, uint8_t useProfile)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return;
-        m_emulatedDevice->startSpeedForTime(time, speed, maxPower, endState, useProfile);
+        dev->startSpeedForTime(time, speed, maxPower, endState, useProfile);
     }
 
     void Port::startSpeedForDegrees(uint32_t degrees, int8_t speed, uint8_t maxPower, BrakingStyle endState, uint8_t useProfile)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return;
-        m_emulatedDevice->startSpeedForDegrees(degrees, speed, maxPower, endState, useProfile);
+        dev->startSpeedForDegrees(degrees, speed, maxPower, endState, useProfile);
     }
 
     void Port::gotoAbsPosition(int32_t absPos, uint8_t speed, uint8_t maxPower, BrakingStyle endState, uint8_t useProfile)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return;
-        m_emulatedDevice->gotoAbsPosition(absPos, speed, maxPower, endState, useProfile);
+        dev->gotoAbsPosition(absPos, speed, maxPower, endState, useProfile);
     }
 
     void Port::presetEncoder(int32_t pos)
     {
-        if (!m_emulatedDevice)
+        auto dev = emulated();
+        if (!dev)
             return;
-        m_emulatedDevice->presetEncoder(pos);
+        dev->presetEncoder(pos);
     }
 
-    void Port::attachDevice(Virtual::Device *device)
+    void Port::attachDevice(std::shared_ptr<Virtual::Device> device)
     {
-        m_emulatedDevice = device;
         if (!device)
         {
-            syncDevice(false); // like an unplug: typed device kept, detached
+            detachDevice(); // like an unplug: typed device kept, detached
             return;
         }
 
-        m_deviceType = m_emulatedDevice->getDeviceType();
-        m_modeData = m_emulatedDevice->getModes();
-        m_modeCombos = m_emulatedDevice->getModeCombos();
-        m_capabilities = m_emulatedDevice->getCapabilities();
-        m_inModesMask = m_emulatedDevice->getInputModes();
-        m_outModesMask = m_emulatedDevice->getOutputModes();
-        m_fwVersion = m_emulatedDevice->getFwVersion();
-        m_hwVersion = m_emulatedDevice->getHwVersion();
+        std::shared_ptr<Virtual::Device> old;
+        {
+            Lpf2::Utils::MutexLock lock(m_emulatedMutex);
+            old = std::exchange(m_emulatedDevice, device);
+        }
+        if (old && old != device)
+            old->setValueChangeCallback(nullptr);
 
-        m_emulatedDevice->setValueChangeCallback(std::bind(&Port::deviceValueChangeCallback, this, std::placeholders::_1));
+        m_deviceType = device->getDeviceType();
+        m_modeData = device->getModes();
+        m_modeCombos = device->getModeCombos();
+        m_capabilities = device->getCapabilities();
+        m_inModesMask = device->getInputModes();
+        m_outModesMask = device->getOutputModes();
+        m_fwVersion = device->getFwVersion();
+        m_hwVersion = device->getHwVersion();
+
+        device->setValueChangeCallback(std::bind(&Port::deviceValueChangeCallback, this, std::placeholders::_1));
 
         // Like a (re-)plug: re-attach the kept typed device if the same
         // factory handles the new emulated device, otherwise drop it (the
         // next device() call builds a new one).
+        notifyUnplugged();
         syncDevice(false);
     }
 
     void Port::detachDevice()
     {
+        std::shared_ptr<Virtual::Device> old;
+        {
+            Lpf2::Utils::MutexLock lock(m_emulatedMutex);
+            old = std::move(m_emulatedDevice);
+            m_emulatedDevice = nullptr;
+        }
+        // The device may outlive this port: drop the callback capturing `this`.
+        if (old)
+            old->setValueChangeCallback(nullptr);
+
         m_deviceType = DeviceType::UNKNOWNDEVICE;
-        m_emulatedDevice = nullptr;
         m_modeData.clear();
         m_modeCombos.clear();
         m_capabilities = 0;
         m_inModesMask = 0;
         m_outModesMask = 0;
 
+        notifyUnplugged();
         syncDevice(false); // like an unplug: typed device kept, detached
     }
 
     void Port::deviceValueChangeCallback(uint8_t modeNum)
     {
-        if (m_emulatedDevice)
-            m_modeData = m_emulatedDevice->getModes();
+        if (auto dev = emulated())
+            m_modeData = dev->getModes();
         fireValueChangeCallback(modeNum);
     }
 }; // namespace Lpf2::Virtual

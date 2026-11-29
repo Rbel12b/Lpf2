@@ -27,6 +27,8 @@ namespace Lpf2::Virtual
     {
     public:
         Port() {};
+        /// Unhooks the emulated device's value callback (it may outlive the port).
+        ~Port() override;
 
         void _update() override;
 
@@ -44,17 +46,33 @@ namespace Lpf2::Virtual
         void gotoAbsPosition(int32_t absPos, uint8_t speed = 100, uint8_t maxPower = 100, BrakingStyle endState = BrakingStyle::HOLD, uint8_t useProfile = 0) override;
         void presetEncoder(int32_t pos) override;
 
-        void attachDevice(Device *device);
+        /**
+         * @brief Plug @p device into this port (nullptr = unplug).
+         *
+         * The port shares ownership of the emulated device; the caller may
+         * drop its own reference. Acts as a plug: the typed device from
+         * `device()` re-attaches if the same factory handles @p device.
+         */
+        void attachDevice(std::shared_ptr<Device> device);
+        /// Unplug the emulated device (typed device kept, detached).
         void detachDevice();
 
         void deviceValueChangeCallback(uint8_t modeNum);
 
     private:
-        // Device emulated on this port. Not owned: the caller that attached it
-        // keeps ownership. Port::device() returns a separate, port-owned typed
-        // device (HubLED, EncoderMotor, ...) resolved through the factories,
-        // which talks to this one via the port. attachDevice()/detachDevice()
-        // act as plug/unplug for that typed device.
-        Virtual::Device *m_emulatedDevice = nullptr;
+        /// Current emulated device (copy under m_emulatedMutex), or nullptr.
+        std::shared_ptr<Virtual::Device> emulated() const;
+
+        // Device emulated on this port, shared with the caller that attached
+        // it. Port::device() returns a separate typed device (HubLED,
+        // EncoderMotor, ...) resolved through the factories, which talks to
+        // this one via the port. attachDevice()/detachDevice() act as
+        // plug/unplug for that typed device.
+        std::shared_ptr<Virtual::Device> m_emulatedDevice;
+#if defined(LPF2_USE_FREERTOS)
+        mutable Lpf2::Utils::Mutex m_emulatedMutex = LPF2_MUTEX_CREATE();
+#else
+        mutable Lpf2::Utils::Mutex m_emulatedMutex;
+#endif
     };
 }; // namespace Lpf2

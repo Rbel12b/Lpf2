@@ -410,7 +410,7 @@ std::shared_ptr<Lpf2::Device> Lpf2::Port::device()
     return m_device;
 }
 
-void Lpf2::Port::swapDevice(Device *newDev, const DeviceFactory *factory)
+void Lpf2::Port::swapDevice(std::shared_ptr<Device> newDev, const DeviceFactory *factory)
 {
     std::shared_ptr<Device> old;
     {
@@ -418,9 +418,9 @@ void Lpf2::Port::swapDevice(Device *newDev, const DeviceFactory *factory)
         if (!m_device && !newDev)
             return;
         old = std::move(m_device);
-        m_device.reset(newDev);
-        m_deviceFactory = newDev ? factory : nullptr;
-        m_attachedType = newDev ? getDeviceType() : DeviceType::UNKNOWNDEVICE;
+        m_device = std::move(newDev);
+        m_deviceFactory = m_device ? factory : nullptr;
+        m_attachedType = m_device ? getDeviceType() : DeviceType::UNKNOWNDEVICE;
     }
     // Outside the lock: _onRemoved() may call back into the port, and the
     // destructor (if we held the last reference) may be arbitrarily heavy.
@@ -453,6 +453,20 @@ void Lpf2::Port::syncDevice(bool create)
         curFactory = m_deviceFactory;
         curType = m_attachedType;
     }
+
+    // device() only constructs; detach / re-attach / removal of a kept
+    // device happen in update() on the polling task, so init() and the
+    // devices' hooks never race with the port's own data handling.
+    if (create && cur)
+        return;
+
+    // An unplug reported since the last sync (notifyUnplugged()) — even one
+    // already followed by a re-plug — must detach and re-init the device.
+    const uint32_t unplugs = m_unplugCount.load();
+    const bool unplugged = unplugs != m_seenUnplugCount;
+    m_seenUnplugCount = unplugs;
+    if (cur && unplugged)
+        cur->_detach();
 
     const DeviceType type = getDeviceType();
     if (!isDeviceConnected() || type == DeviceType::UNKNOWNDEVICE)
@@ -487,10 +501,11 @@ void Lpf2::Port::syncDevice(bool create)
     if (!create || !factory)
         return;
 
-    Device *created = factory->create(*this);
+    // Own it before init() so the device can use shared_from_this() there.
+    std::shared_ptr<Device> created(factory->create(*this));
     if (created)
     {
         created->init();
-        swapDevice(created, factory);
+        swapDevice(std::move(created), factory);
     }
 }

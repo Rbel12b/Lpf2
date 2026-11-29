@@ -56,7 +56,8 @@ private:
 Lpf2::Local::EmulatedPort port(uart); // uart is derived from Lpf2::Local::Uart
 // an implementation is available in examples/LocalPort/device.hpp
 
-MyDevice device;
+// The port shares ownership of the device (std::shared_ptr).
+auto device = std::make_shared<MyDevice>();
 
 void setup()
 {
@@ -71,11 +72,11 @@ void loop()
 
     if (port.isHostConnected())
     {
-        // device.getModes() is called automatically by port.update()
+        // device->getModes() is called automatically by port.update()
         // if the mode data is modified the library will send 
         // it automatically to the host
         //
-        // device.setSensorValue(x);
+        // device->setSensorValue(x);
     }
 }
 ```
@@ -95,6 +96,9 @@ void loop()
 
 - `isHostConnected()` returns `true` only in `SENDING_DATA` state.
 - Calling `detachDevice()` resets the state machine.
+- The port shares ownership of the attached device; on detach or port
+  destruction it unhooks its value-change callback, so the device may
+  safely outlive the port.
 - Default baud is **115200** (LPF2 fast path). The port holds TX low and waits
   indefinitely for `CMD_SPEED`. Call `setSlowEnumeration(true)` before `init()`
   to use 2400 baud EV3 mode directly without waiting.

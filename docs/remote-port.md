@@ -36,29 +36,25 @@ void loop()
 ## Using a port
 
 ```cpp
-// Get port A from a Technic Hub
-auto &portA = *hub.getPort(Lpf2::PortNum(Lpf2::ControlPlusHubPort::A));
+// Get port A from a Technic Hub (shared: keep the handle as long as you like)
+std::shared_ptr<Lpf2::Port> portA = hub.getPort(Lpf2::PortNum(Lpf2::ControlPlusHubPort::A));
 
-portA.update();
-
-if (portA.getDeviceType() == Lpf2::DeviceType::TECHNIC_COLOR_SENSOR)
+if (portA->getDeviceType() == Lpf2::DeviceType::TECHNIC_COLOR_SENSOR)
 {
-    portA.setMode(0);                        // call once after device connects
-    Serial.println(portA.getValue(0, 0));    // color index
+    portA->setMode(0);                        // call once after device connects
+    Serial.println(portA->getValue(0, 0));    // color index
 }
 
-if (portA.getDeviceType() == Lpf2::DeviceType::TECHNIC_LARGE_LINEAR_MOTOR)
+if (portA->getDeviceType() == Lpf2::DeviceType::TECHNIC_LARGE_LINEAR_MOTOR)
 {
-    portA.startSpeed(50, 100);
+    portA->startSpeed(50, 100);
 }
 ```
 
 ## Typed device access on a remote port
 
 ```cpp
-portA.update();
-
-if (auto dev = portA.device())
+if (auto dev = portA->device())
 {
     if (auto *sensor = static_cast<Lpf2::Devices::TechnicColorSensorControl *>(
             dev->getCapability(Lpf2::Devices::TechnicColorSensor::CAP)))
@@ -70,6 +66,23 @@ if (auto dev = portA.device())
 
 See [device-manager.md](device-manager.md) for the capability API and the
 Port-owned device lifetime model.
+
+## Disconnect, reconnect and lifetime
+
+`Hub::update()` polls every remote port, also while the BLE link is down.
+
+- **BLE disconnect**: the hub forgets its port setup, so every port reports
+  no device and the devices held from `device()` detach (`_exists()` false,
+  members no-op).
+- **Reconnect**: when the hub re-reports a device of the same kind
+  (`ATTACHED_IO`), the port re-attaches the **same** device object and
+  re-runs its `init()` (e.g. sensor modes are selected again). A held
+  handle needs no refresh. The same happens on a `DETACHED_IO` /
+  `ATTACHED_IO` pair, and when the hub re-reports a port without a
+  `DETACHED_IO` in between.
+- **Hub destroyed**: `getPort()` hands out `std::shared_ptr`s, so a port
+  may outlive its `Hub`. It is then inert: every member no-ops, it reports
+  no device, and its devices stay detached.
 
 ### Alternative: RTTI / `dynamic_cast`
 

@@ -35,33 +35,36 @@ namespace Lpf2::Remote
 
     int Port::writeData(uint8_t modeNum, const std::vector<uint8_t> &data)
     {
-        if (!m_remote || !isDeviceConnected())
+        Hub *remote = m_remote.load();
+        if (!remote || !isDeviceConnected())
             return 1;
         std::vector<uint8_t> payload = {m_portNum, startupAndCompletion, 0x51, modeNum};
         payload.insert(payload.end(), data.begin(), data.end());
-        m_remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
+        remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
         return 0;
     }
 
     bool Port::isDeviceConnected()
     {
-        if (!m_remote)
+        if (!m_remote.load())
             return false;
         return m_deviceType != DeviceType::UNKNOWNDEVICE;
     }
 
     int Port::setMode(uint8_t mode, float delta)
     {
-        if (!m_remote || !isDeviceConnected())
+        Hub *remote = m_remote.load();
+        if (!remote || !isDeviceConnected())
             return 1;
         storeModeDelta(mode, delta);
         uint32_t bleDelta = (uint32_t)delta;
-        return m_remote->setPortMode(m_portNum, mode, bleDelta);
+        return remote->setPortMode(m_portNum, mode, bleDelta);
     }
 
     int Port::setModeCombo(uint8_t idx, const std::vector<float>& deltas)
     {
-        if (!m_remote || !isDeviceConnected())
+        Hub *remote = m_remote.load();
+        if (!remote || !isDeviceConnected())
             return 1;
 
         storeComboDeltas(idx, deltas);
@@ -79,7 +82,7 @@ namespace Lpf2::Remote
         for (size_t i = 0; i < nibblePairs.size(); i++)
             bleDeltasPerMode.push_back((i < deltas.size()) ? (uint32_t)deltas[i] : 1u);
 
-        return m_remote->setPortModeCombo(m_portNum, idx, nibblePairs, bleDeltasPerMode);
+        return remote->setPortModeCombo(m_portNum, idx, nibblePairs, bleDeltasPerMode);
     }
 
     void Port::startPower(int8_t pw)
@@ -89,40 +92,44 @@ namespace Lpf2::Remote
 
     void Port::setAccTime(uint16_t accTime, AccelerationProfile accProfile)
     {
-        if (!m_remote || !isDeviceConnected())
+        Hub *remote = m_remote.load();
+        if (!remote || !isDeviceConnected())
             return;
         std::vector<uint8_t> payload = {m_portNum, startupAndCompletion, 0x05};
         payload.push_back(accTime & 0xFF);
         payload.push_back((accTime >> 8) & 0xFF);
         payload.push_back((uint8_t)accProfile);
-        m_remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
+        remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
     }
 
     void Port::setDecTime(uint16_t decTime, AccelerationProfile decProfile)
     {
-        if (!m_remote || !isDeviceConnected())
+        Hub *remote = m_remote.load();
+        if (!remote || !isDeviceConnected())
             return;
         std::vector<uint8_t> payload = {m_portNum, startupAndCompletion, 0x06};
         payload.push_back(decTime & 0xFF);
         payload.push_back((decTime >> 8) & 0xFF);
         payload.push_back((uint8_t)decProfile);
-        m_remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
+        remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
     }
 
     void Port::startSpeed(int8_t speed, uint8_t maxPower, uint8_t useProfile)
     {
-        if (!m_remote || !isDeviceConnected())
+        Hub *remote = m_remote.load();
+        if (!remote || !isDeviceConnected())
             return;
         std::vector<uint8_t> payload = {m_portNum, startupAndCompletion, 0x07};
         payload.push_back(speedToRaw(speed));
         payload.push_back(maxPower);
         payload.push_back(useProfile);
-        m_remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
+        remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
     }
 
     void Port::startSpeedForTime(uint16_t time, int8_t speed, uint8_t maxPower, BrakingStyle endState, uint8_t useProfile)
     {
-        if (!m_remote || !isDeviceConnected())
+        Hub *remote = m_remote.load();
+        if (!remote || !isDeviceConnected())
             return;
         std::vector<uint8_t> payload = {m_portNum, startupAndCompletion, 0x09};
         payload.push_back(time & 0xFF);
@@ -130,12 +137,13 @@ namespace Lpf2::Remote
         payload.push_back(speedToRaw(speed));
         payload.push_back(maxPower);
         payload.push_back(useProfile);
-        m_remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
+        remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
     }
 
     void Port::startSpeedForDegrees(uint32_t degrees, int8_t speed, uint8_t maxPower, BrakingStyle endState, uint8_t useProfile)
     {
-        if (!m_remote || !isDeviceConnected())
+        Hub *remote = m_remote.load();
+        if (!remote || !isDeviceConnected())
             return;
         std::vector<uint8_t> payload = {m_portNum, startupAndCompletion, 0x0B};
         payload.push_back(degrees & 0xFF);
@@ -145,12 +153,13 @@ namespace Lpf2::Remote
         payload.push_back(speedToRaw(speed));
         payload.push_back(maxPower);
         payload.push_back(useProfile);
-        m_remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
+        remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
     }
 
     void Port::gotoAbsPosition(int32_t absPos, uint8_t speed, uint8_t maxPower, BrakingStyle endState, uint8_t useProfile)
     {
-        if (!m_remote || !isDeviceConnected())
+        Hub *remote = m_remote.load();
+        if (!remote || !isDeviceConnected())
             return;
         std::vector<uint8_t> payload = {m_portNum, startupAndCompletion, 0x0D};
         payload.push_back(absPos & 0xFF);
@@ -160,7 +169,7 @@ namespace Lpf2::Remote
         payload.push_back(speedToRaw(speed));
         payload.push_back(maxPower);
         payload.push_back(useProfile);
-        m_remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
+        remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
     }
 
     void Port::presetEncoder(int32_t pos)
