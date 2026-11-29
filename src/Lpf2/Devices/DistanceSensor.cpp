@@ -55,6 +55,8 @@ namespace Lpf2::Devices
 
     void TechnicDistanceSensor::setLight(uint8_t l1, uint8_t l2, uint8_t l3, uint8_t l4)
     {
+        if (!_exists())
+            return;
         std::vector<uint8_t> data;
         if (l1 > 100)
             l1 = 100;
@@ -75,6 +77,8 @@ namespace Lpf2::Devices
 
     float TechnicDistanceSensor::getDistance()
     {
+        if (!_exists())
+            return 0.0f;
         return m_port.getValue(0, 0);
     }
 }; // namespace Lpf2::Devices

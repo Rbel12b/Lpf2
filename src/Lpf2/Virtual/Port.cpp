@@ -22,6 +22,8 @@ namespace Lpf2::Virtual
 {
     void Port::_update()
     {
+        if (m_emulatedDevice)
+            m_emulatedDevice->update();
     }
 
     int Port::writeData(uint8_t modeNum, const std::vector<uint8_t> &data)
@@ -111,9 +113,11 @@ namespace Lpf2::Virtual
     void Port::attachDevice(Virtual::Device *device)
     {
         m_emulatedDevice = device;
-        swapDevice(device);
         if (!device)
+        {
+            syncDevice(false); // like an unplug: typed device kept, detached
             return;
+        }
 
         m_deviceType = m_emulatedDevice->getDeviceType();
         m_modeData = m_emulatedDevice->getModes();
@@ -125,18 +129,24 @@ namespace Lpf2::Virtual
         m_hwVersion = m_emulatedDevice->getHwVersion();
 
         m_emulatedDevice->setValueChangeCallback(std::bind(&Port::deviceValueChangeCallback, this, std::placeholders::_1));
+
+        // Like a (re-)plug: re-attach the kept typed device if the same
+        // factory handles the new emulated device, otherwise drop it (the
+        // next device() call builds a new one).
+        syncDevice(false);
     }
 
     void Port::detachDevice()
     {
         m_deviceType = DeviceType::UNKNOWNDEVICE;
         m_emulatedDevice = nullptr;
-        swapDevice(nullptr);
         m_modeData.clear();
         m_modeCombos.clear();
         m_capabilities = 0;
         m_inModesMask = 0;
         m_outModesMask = 0;
+
+        syncDevice(false); // like an unplug: typed device kept, detached
     }
 
     void Port::deviceValueChangeCallback(uint8_t modeNum)

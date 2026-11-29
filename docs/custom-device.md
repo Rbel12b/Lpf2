@@ -66,6 +66,8 @@ namespace Lpf2::Devices
 
     void BasicMotor::setSpeed(int8_t speed)
     {
+        if (!_exists()) // removed from its port: fail silently
+            return;
         m_port.startPower(speed);
     }
 
@@ -93,6 +95,15 @@ namespace Lpf2::Devices
     }
 }
 ```
+
+Every member that touches `m_port` must start with an `_exists()` check
+and return a neutral default when it is `false`: callers may keep a
+`std::shared_ptr` to the device while it is unplugged or after the port
+replaced it. `init()` runs again whenever the same object is re-attached
+on re-plug, so keep it idempotent. If the device registers anything on
+the port (e.g. `m_port.setValueChangeCallback`), undo it by overriding
+`_onRemoved()`, not in the destructor. See
+[device-manager.md](device-manager.md#device-lifetime--invalidation).
 
 ## 3. Multiple capabilities
 

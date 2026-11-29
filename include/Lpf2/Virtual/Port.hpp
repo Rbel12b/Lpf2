@@ -50,10 +50,11 @@ namespace Lpf2::Virtual
         void deviceValueChangeCallback(uint8_t modeNum);
 
     private:
-        // Virtual::Device-typed view of the device emulated on this port.
-        // Aliases the base Port::m_device (which holds the Lpf2::Device* for
-        // slot/wrapper purposes); kept separately to expose the Virtual::Device
-        // motor/sensor methods without a downcast.
+        // Device emulated on this port. Not owned: the caller that attached it
+        // keeps ownership. Port::device() returns a separate, port-owned typed
+        // device (HubLED, EncoderMotor, ...) resolved through the factories,
+        // which talks to this one via the port. attachDevice()/detachDevice()
+        // act as plug/unplug for that typed device.
         Virtual::Device *m_emulatedDevice = nullptr;
     };
 }; // namespace Lpf2

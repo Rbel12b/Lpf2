@@ -379,70 +379,118 @@ void Lpf2::Port::setFromDesc()
     }
 }
 
+Lpf2::Port::~Port()
+{
+    swapDevice(nullptr);
+}
+
 void Lpf2::Port::update()
 {
     if (m_disabled)
         return;
     _update();
-    if (!isDeviceConnected() && m_device)
+    syncDevice(false);
+    std::shared_ptr<Device> dev;
     {
-        swapDevice(nullptr);
+        Utils::MutexLock lock(m_deviceMutex);
+        dev = m_device;
     }
-    if (m_device)
+    if (dev && dev->_exists())
     {
-        m_device->update();
+        dev->update();
     }
 }
 
-Lpf2::Device *Lpf2::Port::device()
+std::shared_ptr<Lpf2::Device> Lpf2::Port::device()
 {
     manageDevice();
-    if (getDeviceType() == DeviceType::UNKNOWNDEVICE)
+    Utils::MutexLock lock(m_deviceMutex);
+    if (!m_device || !m_device->_exists())
         return nullptr;
-    return m_slot ? m_slot->ptr : nullptr;
+    return m_device;
 }
 
-void Lpf2::Port::swapDevice(Device *newDev)
+void Lpf2::Port::swapDevice(Device *newDev, const DeviceFactory *factory)
 {
-    if (!m_slot)
+    std::shared_ptr<Device> old;
     {
-        m_slot = std::make_shared<DeviceSlot>();
+        Utils::MutexLock lock(m_deviceMutex);
+        if (!m_device && !newDev)
+            return;
+        old = std::move(m_device);
+        m_device.reset(newDev);
+        m_deviceFactory = newDev ? factory : nullptr;
+        m_attachedType = newDev ? getDeviceType() : DeviceType::UNKNOWNDEVICE;
     }
-    else
-    {
-        m_slot->ptr = nullptr; // invalidate consumers caching the old generation
-    }
-    m_device.reset(newDev);
-    m_slot->ptr = newDev;
-    m_slot->gen++;
+    // Outside the lock: _onRemoved() may call back into the port, and the
+    // destructor (if we held the last reference) may be arbitrarily heavy.
+    if (old)
+        old->_remove();
 }
 
-void Lpf2::Port::manageDevice()
+const Lpf2::DeviceFactory *Lpf2::Port::findFactory() const
 {
-    if (!isDeviceConnected())
-    {
-        if (m_device)
-            swapDevice(nullptr);
-        return;
-    }
-    if (m_device)
-    {
-        return;
-    }
-
     auto &reg = DeviceRegistry::instance();
     for (size_t i = 0; i < reg.count(); ++i)
     {
         const DeviceFactory *factory = reg.factories()[i];
         if (factory->matches(*this))
+            return factory;
+    }
+    return nullptr;
+}
+
+void Lpf2::Port::syncDevice(bool create)
+{
+    Utils::MutexLock syncLock(m_syncMutex);
+
+    std::shared_ptr<Device> cur;
+    const DeviceFactory *curFactory;
+    DeviceType curType;
+    {
+        Utils::MutexLock lock(m_deviceMutex);
+        cur = m_device;
+        curFactory = m_deviceFactory;
+        curType = m_attachedType;
+    }
+
+    const DeviceType type = getDeviceType();
+    if (!isDeviceConnected() || type == DeviceType::UNKNOWNDEVICE)
+    {
+        // Unplugged (or not identified yet): keep the device, detached.
+        if (cur)
+            cur->_detach();
+        return;
+    }
+
+    if (cur && cur->_exists() && curType == type)
+        return; // fast path: attached and unchanged
+
+    if (!cur && !create)
+        return; // nothing to track; device() constructs lazily
+
+    const DeviceFactory *factory = findFactory();
+    if (cur && factory && factory == curFactory)
+    {
+        // Same kind of device (re-)plugged: re-attach the same object.
         {
-            Device *created = factory->create(*this);
-            if (created)
-            {
-                created->init();
-                swapDevice(created);
-            }
-            break;
+            Utils::MutexLock lock(m_deviceMutex);
+            m_attachedType = type;
         }
+        if (cur->_attach())
+            cur->init();
+        return;
+    }
+
+    // Another kind of device (or none we can handle): drop the old one.
+    swapDevice(nullptr);
+    if (!create || !factory)
+        return;
+
+    Device *created = factory->create(*this);
+    if (created)
+    {
+        created->init();
+        swapDevice(created, factory);
     }
 }

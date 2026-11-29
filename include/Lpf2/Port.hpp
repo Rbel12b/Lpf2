@@ -26,32 +26,27 @@
 
 namespace Lpf2
 {
-    /**
-     * @brief Indirect handle to a Port-owned Device.
-     *
-     * Single allocation per Port, shared with any consumer (e.g. MicroPython
-     * binding wrappers). On every device swap, `gen` is incremented so
-     * wrappers that cached the previous generation can detect the change and
-     * refuse to dereference the (now-deleted) old device.
-     */
-    struct DeviceSlot
-    {
-        Device *ptr = nullptr;
-        uint32_t gen = 0;
-    };
+    class DeviceFactory;
 
     class Port
     {
     public:
-        virtual ~Port() = default;
+        /**
+         * @brief Drops the attached device (marks it removed, see
+         * `Device::_exists()`). Consumers still holding its shared_ptr keep
+         * a valid object whose members no-op.
+         */
+        virtual ~Port();
 
         /**
          * @brief Poll the port.
          *
          * Non-virtual. Calls the subclass-implemented `_update()` (hardware /
-         * transport poll), then `manageDevice()` (factory resolution + child
-         * device update). Callers loop on this; do not call `_update()` or
-         * `manageDevice()` separately.
+         * transport poll), then tracks the port's existing device: detaches
+         * it on unplug, re-attaches the same object when a device of the
+         * same kind is plugged back in, removes it when another kind is
+         * plugged in, and forwards `update()` to it while attached. Does not
+         * construct new devices — `device()` does that lazily.
          */
         void update();
 
@@ -93,29 +88,34 @@ namespace Lpf2
         bool isDisabled() const { return m_disabled; }
 
         /**
-         * @brief Run device-factory resolution + child device update.
-         * Detaches old device on disconnect/type change, constructs the new
-         * typed Device via DeviceRegistry, and forwards update() to it.
-         * Called from update(); rarely needs to be called directly.
+         * @brief Run device-factory resolution.
+         * Detaches the device on unplug, re-attaches it on re-plug of the
+         * same kind, removes it on a different kind, and constructs a new
+         * typed Device via DeviceRegistry when none is kept. Called from
+         * device(); rarely needs to be called directly.
          */
-        void manageDevice();
-
-        /**
-         * @brief Current device handle (shared with consumers).
-         * Returns an empty shared_ptr if no device has ever attached;
-         * the slot stays valid across swaps, but its `ptr` becomes null.
-         */
-        std::shared_ptr<DeviceSlot> deviceHandle() const { return m_slot; }
+        void manageDevice() { syncDevice(true); }
 
         /**
          * @brief Current device, attaching one via factory if needed.
          *
          * If the port reports a connected device but no Device has been
          * constructed yet, this runs `manageDevice()` to resolve a factory
-         * and attach the typed wrapper, then returns it. Returns nullptr
-         * when nothing is connected.
+         * and attach the typed wrapper, then returns it. Returns an empty
+         * shared_ptr when nothing is connected.
+         *
+         * The port and every caller share ownership of the returned device,
+         * and the handle tracks the physical port:
+         * - unplugged: the port keeps the device, `Device::_exists()` is
+         *   `false` and its members fail silently (no-op / default value);
+         * - re-plugged with a device the same factory handles: the same
+         *   object is re-attached (`init()` re-run) and works again — the
+         *   held handle needs no refresh;
+         * - another kind of device plugged in, or the port destroyed: the
+         *   device is removed for good (`Device::_removed()`); call
+         *   `device()` again for the new one.
          */
-        Device *device();
+        std::shared_ptr<Device> device();
 
         virtual int writeData(uint8_t modeNum, const std::vector<uint8_t> &data) = 0;
 
@@ -430,19 +430,41 @@ namespace Lpf2
 #endif
 
         /**
-         * @brief Replace the current owned device.
+         * @brief Replace the current device.
          *
-         * (a) Invalidates the existing slot's pointer (any consumer holding
-         *     a shared_ptr<DeviceSlot> will now read nullptr).
-         * (b) Deletes the previous unique_ptr-owned device.
-         * (c) Adopts @p newDev (can be nullptr) under a fresh slot.
-         *
-         * Called by manageDevice() on connect / disconnect / type change.
+         * Installs @p newDev (can be nullptr; the port takes shared
+         * ownership), created by @p factory, then marks the previous device
+         * removed (`Device::_removed()` → true, `_onRemoved()` fired) and
+         * drops the port's reference to it. The old object is freed once no
+         * consumer holds a shared_ptr to it any more.
          */
-        void swapDevice(Device *newDev);
+        void swapDevice(Device *newDev, const DeviceFactory *factory = nullptr);
 
-        std::unique_ptr<Device> m_device;
-        std::shared_ptr<DeviceSlot> m_slot;
+        /**
+         * @brief Bring the kept device in line with what is plugged in.
+         *
+         * Unplugged (or type still unknown) → detach. Plugged in and the
+         * kept device's factory still matches → re-attach the same object
+         * and re-run `init()`. Otherwise → remove it, and if @p create,
+         * construct a new one through the factories.
+         * Ports that change device without polling (e.g. Virtual::Port
+         * attach/detach) call this with `create = false`.
+         */
+        void syncDevice(bool create);
+
+        /// First registered factory matching the port's current device.
+        const DeviceFactory *findFactory() const;
+
+        std::shared_ptr<Device> m_device;
+        const DeviceFactory *m_deviceFactory = nullptr; ///< factory that built m_device
+        DeviceType m_attachedType = DeviceType::UNKNOWNDEVICE; ///< port type when m_device was last attached
+#if defined(LPF2_USE_FREERTOS)
+        mutable Lpf2::Utils::Mutex m_deviceMutex = LPF2_MUTEX_CREATE();
+        Lpf2::Utils::Mutex m_syncMutex = LPF2_MUTEX_CREATE(); ///< serialises syncDevice()
+#else
+        mutable Lpf2::Utils::Mutex m_deviceMutex;
+        Lpf2::Utils::Mutex m_syncMutex; ///< serialises syncDevice()
+#endif
 
         bool m_disabled = false;
 
@@ -452,6 +474,15 @@ namespace Lpf2
         std::vector<std::vector<uint8_t>> m_prevRaw;
     };
 
+    /**
+     * @brief Base for typed devices backed by a Port (motors, sensors, ...).
+     *
+     * Every member forwards to the port only while `_exists()` is true; while
+     * unplugged or after the port removed this device they fail silently and
+     * return a neutral default. Derived classes must do the same: start every
+     * member that touches `m_port` with an `_exists()` check. `init()` is
+     * re-run on every re-plug of the same object, so it must be idempotent.
+     */
     class PortDevice : public Lpf2::Device
     {
     public:
@@ -459,31 +490,44 @@ namespace Lpf2
 
         DeviceType getDeviceType() const override
         {
+            if (!_exists())
+                return DeviceType::UNKNOWNDEVICE;
             return m_port.getDeviceType();
         }
 
         const std::vector<Mode> &getModes() const override
         {
+            static const std::vector<Mode> empty;
+            if (!_exists())
+                return empty;
             return m_port.getModes();
         }
 
         std::vector<uint16_t> getModeCombos() const override
         {
+            if (!_exists())
+                return {};
             return m_port.getModeCombos();
         }
 
         uint8_t getModeCount() const override
         {
+            if (!_exists())
+                return 0;
             return m_port.getModeCount();
         }
 
         Version getFwVersion() const override
         {
+            if (!_exists())
+                return {};
             return m_port.getFwVersion();
         }
 
         Version getHwVersion() const override
         {
+            if (!_exists())
+                return {};
             return m_port.getHwVersion();
         }
 
@@ -492,6 +536,8 @@ namespace Lpf2
          */
         uint16_t getInputModes() const override
         {
+            if (!_exists())
+                return 0;
             return m_port.getInputModes();
         }
 
@@ -500,26 +546,36 @@ namespace Lpf2
          */
         uint16_t getOutputModes() const override
         {
+            if (!_exists())
+                return 0;
             return m_port.getOutputModes();
         }
 
         uint8_t getCapabilities() const override
         {
+            if (!_exists())
+                return 0;
             return m_port.getCapabilities();
         }
 
         virtual int writeData(uint8_t modeNum, const std::vector<uint8_t> &data) override
         {
+            if (!_exists())
+                return 1;
             return m_port.writeData(modeNum, data);
         }
 
         virtual int setMode(uint8_t modeNum, float delta = 1.0f) override
         {
+            if (!_exists())
+                return 1;
             return m_port.setMode(modeNum, delta);
         }
 
         virtual int setModeCombo(uint8_t idx, const std::vector<float>& deltas = {}) override
         {
+            if (!_exists())
+                return 1;
             return m_port.setModeCombo(idx, deltas);
         }
 

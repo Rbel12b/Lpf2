@@ -34,6 +34,18 @@ m_fwVersion, m_hwVersion
 
 These are what the emulated hub reports in `PortInformation` / `PortModeInformation` responses.
 
+The attached `Virtual::Device` is **not** owned by the port — the caller
+that attached it keeps ownership (e.g. `HubEmulation` for its built-in
+devices). `port.update()` forwards to the emulated device's `update()`.
+
+`port.device()` does not return the emulated device. Like every other
+port, it returns a port-owned typed device (`HubLED`, `EncoderMotor`,
+`PortExpander`, ...) built by the registered factories for the emulated
+device type; that typed device talks to the emulated one through the
+port. `attachDevice()` / `detachDevice()` act as plug / unplug for it:
+detach leaves it detached (`_exists()` false), attaching a device of the
+same kind re-attaches the same object, attaching another kind removes it.
+
 ## Virtual::Device
 
 `Virtual::Device` is a pure interface deriving from `Lpf2::Device`. A subclass must provide the descriptor (`getModes`, `getModeCount`, `getInputModes`, `getOutputModes`, `getCapabilities`, `getModeCombos`, `getFwVersion`, `getHwVersion`, `getDeviceType`) plus implementations for the motor / sensor entry points (`startPower`, `startSpeed`, ...). Sensor data is published by mutating the mode's `rawData` and calling the stored `ValueChangeCallback(modeNum)`.

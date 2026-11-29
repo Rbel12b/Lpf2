@@ -58,6 +58,8 @@ namespace Lpf2::Devices
 
     bool EncoderMotor::init()
     {
+        if (!_exists())
+            return false;
         startPower(0);
         m_port.setModeCombo(0);
         return true;
@@ -65,52 +67,72 @@ namespace Lpf2::Devices
 
     void EncoderMotor::startPower(int8_t pw)
     {
+        if (!_exists())
+            return;
         m_port.startPower(pw);
     }
 
     void EncoderMotor::setAccTime(uint16_t accTime, AccelerationProfile accProfile)
     {
+        if (!_exists())
+            return;
         m_port.setAccTime(accTime, accProfile);
     }
 
     void EncoderMotor::setDecTime(uint16_t decTime, AccelerationProfile decProfile)
     {
+        if (!_exists())
+            return;
         m_port.setDecTime(decTime, decProfile);
     }
 
     void EncoderMotor::startSpeed(int8_t speed, uint8_t maxPower, uint8_t useProfile)
     {
+        if (!_exists())
+            return;
         m_port.startSpeed(speed, maxPower, useProfile);
     }
 
     void EncoderMotor::startSpeedForTime(uint16_t time, int8_t speed, uint8_t maxPower, BrakingStyle endState, uint8_t useProfile)
     {
+        if (!_exists())
+            return;
         m_port.startSpeedForTime(time, speed, maxPower, endState, useProfile);
     }
 
     void EncoderMotor::startSpeedForDegrees(uint32_t degrees, int8_t speed, uint8_t maxPower, BrakingStyle endState, uint8_t useProfile)
     {
+        if (!_exists())
+            return;
         m_port.startSpeedForDegrees(degrees, speed, maxPower, endState, useProfile);
     }
 
     void EncoderMotor::gotoAbsPosition(int32_t absPos, uint8_t speed, uint8_t maxPower, BrakingStyle endState, uint8_t useProfile)
     {
+        if (!_exists())
+            return;
         m_port.gotoAbsPosition(absPos, speed, maxPower, endState, useProfile);
     }
 
     void EncoderMotor::presetEncoder(int32_t pos)
     {
+        if (!_exists())
+            return;
         m_port.presetEncoder(pos);
     }
 
     float EncoderMotor::getAbsPosition()
     {
+        if (!_exists())
+            return 0.0f;
         // 2 -> POS mode
         return m_port.getValue(2, 0);
     }
 
     float EncoderMotor::getSpeed()
     {
+        if (!_exists())
+            return 0.0f;
         // 1 -> SPEED mode
         return m_port.getValue(1, 0);
     }

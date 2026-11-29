@@ -55,7 +55,7 @@ lazily via the registered factories:
 ```cpp
 portA.update();
 
-if (auto *dev = portA.device())
+if (auto dev = portA.device())
 {
     if (auto *motor = static_cast<Lpf2::Devices::BasicMotorControl *>(
             dev->getCapability(Lpf2::Devices::BasicMotor::CAP)))

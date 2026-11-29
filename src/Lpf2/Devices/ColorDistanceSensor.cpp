@@ -61,6 +61,8 @@ namespace Lpf2::Devices
 
     bool ColorDistanceSensor::init()
     {
+        if (!_exists())
+            return false;
         return m_port.setModeCombo(0) == 0; // 0x004F
     }
 
@@ -71,6 +73,8 @@ namespace Lpf2::Devices
 
     ColorIDX ColorDistanceSensor::getColorIdx()
     {
+        if (!_exists())
+            return ColorIDX::NONE;
         if (!m_comboActive || m_modeActive != MODE_COLOR)
         {
             setMode(MODE_COLOR);
@@ -81,6 +85,8 @@ namespace Lpf2::Devices
 
     float ColorDistanceSensor::getDistance()
     {
+        if (!_exists())
+            return 0.0f;
         if (!m_comboActive || m_modeActive != MODE_DIST)
         {
             setMode(MODE_DIST);
@@ -91,6 +97,8 @@ namespace Lpf2::Devices
 
     float ColorDistanceSensor::getReflectivity()
     {
+        if (!_exists())
+            return 0.0f;
         if (!m_comboActive || m_modeActive != MODE_REFLT)
         {
             setMode(MODE_REFLT);
@@ -101,6 +109,8 @@ namespace Lpf2::Devices
 
     float ColorDistanceSensor::getAmbientLight()
     {
+        if (!_exists())
+            return 0.0f;
         if (!m_comboActive || m_modeActive != MODE_AMBI)
         {
             setMode(MODE_AMBI);
@@ -111,6 +121,11 @@ namespace Lpf2::Devices
 
     void ColorDistanceSensor::getRGB(uint16_t &r, uint16_t &g, uint16_t &b)
     {
+        if (!_exists())
+        {
+            r = g = b = 0;
+            return;
+        }
         if (!m_comboActive || m_modeActive != MODE_RGB)
         {
             setMode(MODE_RGB);
@@ -123,16 +138,22 @@ namespace Lpf2::Devices
 
     void ColorDistanceSensor::setIrTx(uint16_t value)
     {
+        if (!_exists())
+            return;
         m_port.writeData(MODE_IR, {static_cast<uint8_t>(value & 0xFF), static_cast<uint8_t>((value >> 8) & 0xFF)});
     }
 
     void ColorDistanceSensor::setLedColor(ColorIDX color)
     {
+        if (!_exists())
+            return;
         m_port.writeData(MODE_LED, {(uint8_t)color});
     }
 
     int ColorDistanceSensor::setMode(uint8_t modeNum, float delta)
     {
+        if (!_exists())
+            return 1;
         if (modeNum == 0 || modeNum == 1 || modeNum == 2 || modeNum == 3 || modeNum == 6)
         {
             m_comboActive = true;

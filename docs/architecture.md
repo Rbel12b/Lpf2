@@ -6,7 +6,7 @@
 include/Lpf2/
 ├── config.hpp                # Compile-time configuration
 ├── LWPConst.hpp              # LWP protocol constants and enums
-├── Port.hpp                  # Base Port interface + PortDevice + DeviceSlot
+├── Port.hpp                  # Base Port interface + PortDevice
 ├── Device.hpp                # Base Device interface
 ├── DeviceDesc.hpp            # Mode/descriptor data structures
 ├── DeviceDescLib.hpp         # Device descriptor library (built-in mode tables)

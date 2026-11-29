@@ -58,7 +58,7 @@ if (portA.getDeviceType() == Lpf2::DeviceType::TECHNIC_LARGE_LINEAR_MOTOR)
 ```cpp
 portA.update();
 
-if (auto *dev = portA.device())
+if (auto dev = portA.device())
 {
     if (auto *sensor = static_cast<Lpf2::Devices::TechnicColorSensorControl *>(
             dev->getCapability(Lpf2::Devices::TechnicColorSensor::CAP)))
@@ -81,17 +81,17 @@ build setup and tradeoffs.
 ```cpp
 portA.update();
 
-if (auto *dev = portA.device())
+if (auto dev = portA.device())
 {
-    if (auto *sensor = dynamic_cast<Lpf2::Devices::TechnicColorSensorControl *>(dev))
+    if (auto *sensor = dynamic_cast<Lpf2::Devices::TechnicColorSensorControl *>(dev.get()))
     {
         Serial.println(sensor->getColorIdx());
     }
-    else if (auto *motor = dynamic_cast<Lpf2::Devices::EncoderMotorControl *>(dev))
+    else if (auto *motor = dynamic_cast<Lpf2::Devices::EncoderMotorControl *>(dev.get()))
     {
         motor->startSpeed(50);
     }
-    else if (auto *motor = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev))
+    else if (auto *motor = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev.get()))
     {
         motor->setSpeed(50);
     }

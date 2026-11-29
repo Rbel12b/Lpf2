@@ -3,6 +3,11 @@
 > Since **v2.3.0**, `Port` owns and manages its connected `Device` directly.
 > The previous `Lpf2::DeviceManager` class is now a deprecated thin wrapper
 > that forwards to the underlying port.
+>
+> Since **v3.0.0**, `Port::device()` returns `std::shared_ptr<Device>` that
+> keeps tracking the port across unplug / re-plug, and turns into a silent
+> no-op instead of a dangling pointer while nothing (or another kind of
+> device) is plugged in (see [Device lifetime](#device-lifetime--invalidation)).
 
 A `Port` automatically constructs the right typed `Device` when one is
 connected, using the registered `DeviceFactory` instances.
@@ -21,7 +26,7 @@ void loop()
 {
     port.update(); // polls transport; updates the attached device if present
 
-    if (auto *dev = port.device()) // attaches via factory on first call after connect
+    if (auto dev = port.device()) // std::shared_ptr<Device>; attaches via factory on first call after connect
     {
         // a device is connected and constructed
     }
@@ -55,25 +60,60 @@ state changes.
 
 ## Device lifetime & invalidation
 
-The port owns the device via `std::unique_ptr<Device>`. Consumers receive
-a non-owning pointer. To make stale pointers safe, the port holds a
-`std::shared_ptr<DeviceSlot>` where:
+The port and its callers share ownership of the device:
+`Port::device()` returns a `std::shared_ptr<Device>`. You may keep it as
+long as you like — the object never dangles, and it follows the physical
+port:
+
+| Event | Device object | `_exists()` | `_removed()` |
+| --- | --- | --- | --- |
+| Unplug (`isDeviceConnected()` false, or type unknown) | kept by the port, detached | `false` | `false` |
+| Re-plug, same factory matches (same motor, another encoder motor, ...) | **same object** re-attached, `init()` re-run | `true` | `false` |
+| Type change without unplug, same factory | same object, `init()` re-run | `true` | `false` |
+| Another kind of device plugged in | removed; `device()` builds a new one | `false` | `true` |
+| Port destroyed | removed | `false` | `true` |
+
+`update()` performs the detach / re-attach / remove steps on every tick,
+so a held handle comes back to life on re-plug without calling `device()`
+again. `update()` never constructs a new device; `device()` does that
+lazily. While detached, `device()` returns an empty pointer.
+
+On removal the port drops its own reference, fires the protected
+`Device::_onRemoved()` hook once (the port is still alive at that point),
+and the object is freed once the last caller lets go of it. A removed
+device never becomes live again.
+
+Every member of a port-backed device starts with an `_exists()` check and
+**fails silently** while it is `false`: setters/commands do nothing,
+getters return a neutral default (`0`, `UNKNOWNDEVICE`, empty mode list,
+`ColorIDX::NONE`, error code `1` from `writeData`/`setMode`). A handle
+therefore never touches an empty port or a device of another kind.
 
 ```cpp
-struct DeviceSlot {
-    Device   *ptr;   // current device, or nullptr after a swap
-    uint32_t  gen;   // bumped on every swap
-};
+auto motor = port.device();      // keep it around
+// ... motor unplugged ...
+motor->startPower(50);           // no-op: motor->_exists() == false
+// ... same motor (or another encoder motor) plugged back in, port.update() runs ...
+motor->startPower(50);           // runs again — same object
+// ... colour sensor plugged in instead ...
+motor->_removed();               // true: get the sensor with port.device()
 ```
 
-When the port swaps the device (disconnect or device-type change), it:
+`syncDevice()` (the tracking logic behind `update()` / `device()`) is
+serialised by a per-port mutex, and the device pointer by another, so the
+handle can be fetched from one task while another task polls the port.
 
-1. Nulls `slot->ptr` so any cached handle sees `nullptr`.
-2. Deletes the old device.
-3. Installs the new device and increments `slot->gen`.
+### Rules for device implementations
 
-Wrappers that cached the previous `gen` can detect the change and refuse
-to dereference the (now-deleted) old device.
+- Start every member that touches `m_port` (or anything else owned by the
+  port) with `if (!_exists()) return <default>;`. `PortDevice`'s own
+  forwarders already do this.
+- Undo anything registered on the port (e.g. a value-change callback that
+  captures `this`) in `_onRemoved()`, **not** in the destructor: the
+  destructor may run long after removal, when the port is already gone.
+- Make `init()` idempotent: it runs again on every re-plug of the same
+  object. Keep sub-objects that callers may hold (e.g. `PortExpander`
+  keeps its sub-ports and only resets their connection state).
 
 ## Capabilities
 
@@ -121,13 +161,13 @@ When the build has RTTI enabled, you can replace the capability lookup with a
 from its `*Control` interface, so the cast hits directly:
 
 ```cpp
-if (auto *dev = port.device())
+if (auto dev = port.device())
 {
-    if (auto *motor = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev))
+    if (auto *motor = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev.get()))
     {
         motor->setSpeed(50);
     }
-    else if (auto *sensor = dynamic_cast<Lpf2::Devices::TechnicColorSensorControl *>(dev))
+    else if (auto *sensor = dynamic_cast<Lpf2::Devices::TechnicColorSensorControl *>(dev.get()))
     {
         Serial.println(sensor->getColorIdx());
     }
@@ -206,10 +246,10 @@ compatibility but is marked `[[deprecated]]`. Migration is mechanical:
 Lpf2::DeviceManager dm(portA);
 dm.init();
 dm.update();
-auto *dev = dm.device();
+auto dev = dm.device();   // std::shared_ptr<Device> since v3.0.0
 
 // after
 portA.init();
 portA.update();
-auto *dev = portA.device();
+auto dev = portA.device();
 ```

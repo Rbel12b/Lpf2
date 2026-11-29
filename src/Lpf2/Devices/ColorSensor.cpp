@@ -55,6 +55,8 @@ namespace Lpf2::Devices
 
     bool TechnicColorSensor::init()
     {
+        if (!_exists())
+            return false;
         m_port.setModeCombo(0); //0x0063
         m_comboActive = true;
         return true;
@@ -66,6 +68,8 @@ namespace Lpf2::Devices
 
     ColorIDX TechnicColorSensor::getColorIdx()
     {
+        if (!_exists())
+            return ColorIDX::NONE;
         if (!m_comboActive || m_modeActive != MODE_COLOR)
         {
             setMode(MODE_COLOR);
@@ -76,6 +80,8 @@ namespace Lpf2::Devices
 
     float TechnicColorSensor::getReflectivity()
     {
+        if (!_exists())
+            return 0.0f;
         if (!m_comboActive || m_modeActive != MODE_REFLT)
         {
             setMode(MODE_REFLT);
@@ -86,6 +92,8 @@ namespace Lpf2::Devices
 
     float TechnicColorSensor::getAmbientLight()
     {
+        if (!_exists())
+            return 0.0f;
         if (m_modeActive != MODE_AMBI)
         {
             setMode(MODE_AMBI);
@@ -96,6 +104,11 @@ namespace Lpf2::Devices
 
     void TechnicColorSensor::getRGB(uint16_t &r, uint16_t &g, uint16_t &b)
     {
+        if (!_exists())
+        {
+            r = g = b = 0;
+            return;
+        }
         if (!m_comboActive || m_modeActive != MODE_RGB)
         {
             setMode(MODE_RGB);
@@ -108,6 +121,11 @@ namespace Lpf2::Devices
 
     void TechnicColorSensor::getHSV(uint16_t &h, uint16_t &s, uint16_t &v)
     {
+        if (!_exists())
+        {
+            h = s = v = 0;
+            return;
+        }
         if (!m_comboActive || m_modeActive != MODE_HSV)
         {
             setMode(MODE_HSV);
@@ -120,6 +138,8 @@ namespace Lpf2::Devices
 
     void TechnicColorSensor::setLight(uint8_t l1, uint8_t l2, uint8_t l3)
     {
+        if (!_exists())
+            return;
         if (l1 > 100)
             l1 = 100;
         if (l2 > 100)
@@ -137,6 +157,8 @@ namespace Lpf2::Devices
 
     int TechnicColorSensor::setMode(uint8_t modeNum, float delta)
     {
+        if (!_exists())
+            return 1;
         if (modeNum == 0 || modeNum == 1 || modeNum == 5 || modeNum == 6)
         {
             m_comboActive = true;

@@ -1,5 +1,80 @@
 # Changelog
 
+## 3.0.0 — 2026-11-29
+
+### Shared device ownership (`Port::device()`)
+
+`Port::device()` now returns `std::shared_ptr<Device>`. The port and its
+callers share ownership, so a handle can never dangle, and the handle
+tracks the physical port across unplug / re-plug:
+
+- **Unplug** → the port keeps the device, detached: `Device::_exists()`
+  is `false` and every member fails silently (no-op, neutral default
+  return value). `device()` returns an empty pointer meanwhile.
+- **Re-plug** of a device the same factory handles (the same motor, or
+  e.g. another encoder motor) → the port re-attaches the **same object**
+  and re-runs its `init()`. Held handles work again without refreshing.
+  Happens in `update()`, so no `device()` call is needed.
+- **Another kind of device**, or the port destroyed → the device is
+  removed for good (`Device::_removed()`), the protected
+  `Device::_onRemoved()` hook fires once (port still alive), and
+  `device()` builds a new one.
+
+- New `Device::_exists()` / `Device::_removed()` and the
+  `_onRemoved()` hook. Undo port registrations in `_onRemoved()`, not in
+  the destructor (the port may be gone by then).
+- Every member of `PortDevice` and all built-in devices (`BasicMotor`,
+  `EncoderMotor`, `TechnicColorSensor`, `TechnicDistanceSensor`,
+  `ColorDistanceSensor`, `HubLED`, `HubAccelerometer`, `HubGyroscope`)
+  checks `_exists()` first. `init()` must be idempotent (re-run on each
+  re-plug).
+- `Port::update()` now tracks the kept device (detach / re-attach /
+  remove) but still never constructs new ones; `device()` does that.
+  A device-type change seen without a disconnect in between is handled
+  like a re-plug.
+- `Port::~Port()` removes the attached device.
+- `syncDevice()` (tracking logic) is serialised by `m_syncMutex`; the
+  device pointer itself by `m_deviceMutex`. Removal and release of the
+  old device happen outside the pointer lock.
+
+### `Virtual::Port` no longer owns the emulated device
+
+`attachDevice()` used to put the caller's `Virtual::Device` into the
+port's owning device slot, so it was deleted by the port **and** by its
+real owner (`HubEmulation`, MicroPython wrapper) — a double free on
+detach. The emulated device is now only referenced; `device()` returns a
+port-owned typed device (`HubLED`, `EncoderMotor`, `PortExpander`, ...)
+resolved through the factories, like on every other port.
+`attachDevice()` / `detachDevice()` act as plug / unplug for that typed
+device (re-attach on same kind, detach on detach).
+`Virtual::Port::_update()` forwards to the emulated device's `update()`
+(previously reached through the device slot).
+
+### Breaking changes
+
+- `Port::device()` and `DeviceManager::device()` return
+  `std::shared_ptr<Device>` instead of `Device *`.
+- `Lpf2::DeviceSlot` and `Port::deviceHandle()` are removed. Hold the
+  `shared_ptr` from `device()` instead and check `_exists()` /
+  `_removed()` if needed.
+- Unplug no longer destroys the device; re-plugging the same kind
+  reuses the object. Devices must tolerate `init()` being called again.
+- On a `Virtual::Port`, `device()` returns the typed device built by the
+  factories, not the attached `Virtual::Device`.
+- Custom `PortDevice` subclasses should start every member that touches
+  `m_port` with `if (!_exists()) return ...;` and move port cleanup from
+  the destructor to `_onRemoved()`.
+
+```cpp
+// before
+if (auto *dev = portA.device()) { ... }
+auto *m = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev);
+
+// after
+if (auto dev = portA.device()) { ... }
+auto *m = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev.get());
+```
+
 ## 2.8.1 — 2026-10-03
 
 ### Thread-safe value-change callback (`Port`)
