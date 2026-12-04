@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.0.1 — 2026-12-04
+
+### Logging on chips without USB-Serial-JTAG
+
+`log.cpp` no longer needs the USB-Serial-JTAG driver: on chips without it
+(ESP32, ESP32-S2, ESP32-C2) `lpf2_log_printf()` falls back to `vprintf`
+(the ESP-IDF console) when no `lpf2_log_set_vprintf()` hook is set, and
+`lpf2_log_init()` does nothing. Chips with USB-Serial-JTAG behave as before.
+
 ## 3.0.0 — 2026-11-29
 
 ### Shared device ownership (`Port::device()`)
