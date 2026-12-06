@@ -226,6 +226,16 @@ namespace Lpf2
 
         virtual bool isDeviceConnected() = 0;
 
+        /**
+         * @brief Modes the device currently sends data for, as a bitmask
+         * (bit n = mode n): the selected mode, or every mode of the active
+         * combo. 0 while not known (no device, nothing selected yet).
+         *
+         * The default returns what the subclass recorded with
+         * noteActiveMode() / noteActiveCombo() / clearActiveModes().
+         */
+        virtual uint16_t getActiveModes() const { return m_activeModes.load(); }
+
         static float getValue(const Mode &modeData, const std::vector<uint8_t> &raw, uint8_t dataSet);
         static float getValue(const Mode &modeData, uint8_t dataSet);
         float getValue(uint8_t modeNum, const std::vector<uint8_t> &raw, uint8_t dataSet) const;
@@ -413,6 +423,16 @@ namespace Lpf2
         void setFromDesc();
 
     protected:
+        /// Record that the device now sends data for `mode` only (a successful setMode()).
+        void noteActiveMode(uint8_t mode) { m_activeModes = mode < 16 ? (uint16_t)(1u << mode) : (uint16_t)0; }
+        /// Record that the device now sends data for the modes of combo `idx` (a successful setModeCombo()).
+        void noteActiveCombo(uint8_t idx) { m_activeModes = idx < m_modeCombos.size() ? m_modeCombos[idx] : (uint16_t)0; }
+        /// No device, or its mode is not known (unplug, new device).
+        void clearActiveModes() { m_activeModes = 0; }
+
+        /// See getActiveModes(); written by subclasses through the note*() helpers.
+        std::atomic<uint16_t> m_activeModes{0};
+
         DeviceType m_deviceType = DeviceType::UNKNOWNDEVICE;
         uint8_t m_modeCount = 0, m_viewCount = 0;
         std::vector<uint16_t> m_modeCombos;

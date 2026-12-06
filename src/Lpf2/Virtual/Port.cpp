@@ -58,7 +58,10 @@ namespace Lpf2::Virtual
         if (!dev)
             return 1;
         storeModeDelta(mode, delta);
-        return dev->setMode(mode);
+        const int ret = dev->setMode(mode);
+        if (ret == 0)
+            noteActiveMode(mode);
+        return ret;
     }
 
     int Port::setModeCombo(uint8_t idx, const std::vector<float>& deltas)
@@ -67,7 +70,10 @@ namespace Lpf2::Virtual
         if (!dev)
             return 1;
         storeComboDeltas(idx, deltas);
-        return dev->setModeCombo(idx);
+        const int ret = dev->setModeCombo(idx);
+        if (ret == 0)
+            noteActiveCombo(idx);
+        return ret;
     }
 
     void Port::startPower(int8_t pw)
@@ -158,6 +164,9 @@ namespace Lpf2::Virtual
         m_outModesMask = device->getOutputModes();
         m_fwVersion = device->getFwVersion();
         m_hwVersion = device->getHwVersion();
+        // An emulated device holds data for every mode; until a program
+        // selects one, its default mode is the one in use.
+        noteActiveMode((uint8_t)getDefaultMode(m_deviceType));
 
         device->setValueChangeCallback(std::bind(&Port::deviceValueChangeCallback, this, std::placeholders::_1));
 
@@ -183,6 +192,7 @@ namespace Lpf2::Virtual
         m_deviceType = DeviceType::UNKNOWNDEVICE;
         m_modeData.clear();
         m_modeCombos.clear();
+        clearActiveModes();
         m_capabilities = 0;
         m_inModesMask = 0;
         m_outModesMask = 0;

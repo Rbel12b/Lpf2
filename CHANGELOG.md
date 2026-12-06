@@ -1,5 +1,27 @@
 # Changelog
 
+## 3.1.0 — 2026-12-06
+
+### `Port::getActiveModes()`
+
+New `virtual uint16_t Port::getActiveModes() const`: a bitmask of the modes
+the device currently sends data for — the mode selected with `setMode()`
+(or the device's default mode), or every mode of the combo selected with
+`setModeCombo()`; 0 while not known. Hosts that mirror port values (the
+B2OP hub's live stream) use it to know which modes' `getValue()` is current.
+
+Every port kind implements it:
+
+- `Local::Port` — from its own mode / combo state (the default mode picked
+  after enumeration included).
+- `Remote::Port`, `Virtual::Port` — recorded by successful `setMode()` /
+  `setModeCombo()` calls; cleared when the device changes. A remote port
+  starts at the device's default mode (selected on plug-in); a virtual port
+  at its emulated device's default mode when attached.
+- Subclasses use the new protected helpers `noteActiveMode()`,
+  `noteActiveCombo()` and `clearActiveModes()`, whose state the base
+  `getActiveModes()` returns.
+
 ## 3.0.1 — 2026-12-04
 
 ### Logging on chips without USB-Serial-JTAG

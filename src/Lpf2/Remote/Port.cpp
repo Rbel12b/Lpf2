@@ -26,6 +26,7 @@ namespace Lpf2::Remote
         {
             m_rawDataSizeEnsured = false;
             m_lastDevType = m_deviceType;
+            clearActiveModes();
             if (m_deviceType != DeviceType::UNKNOWNDEVICE)
             {
                 setMode(getDefaultMode(m_deviceType));
@@ -58,7 +59,10 @@ namespace Lpf2::Remote
             return 1;
         storeModeDelta(mode, delta);
         uint32_t bleDelta = (uint32_t)delta;
-        return remote->setPortMode(m_portNum, mode, bleDelta);
+        const int ret = remote->setPortMode(m_portNum, mode, bleDelta);
+        if (ret == 0)
+            noteActiveMode(mode);
+        return ret;
     }
 
     int Port::setModeCombo(uint8_t idx, const std::vector<float>& deltas)
@@ -82,7 +86,10 @@ namespace Lpf2::Remote
         for (size_t i = 0; i < nibblePairs.size(); i++)
             bleDeltasPerMode.push_back((i < deltas.size()) ? (uint32_t)deltas[i] : 1u);
 
-        return remote->setPortModeCombo(m_portNum, idx, nibblePairs, bleDeltasPerMode);
+        const int ret = remote->setPortModeCombo(m_portNum, idx, nibblePairs, bleDeltasPerMode);
+        if (ret == 0)
+            noteActiveCombo(idx);
+        return ret;
     }
 
     void Port::startPower(int8_t pw)
