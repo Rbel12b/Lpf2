@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.2.0 — 2026-12-30
+
+- Renamed `HubAlertType::OVER_POWER_CONITION` to `OVER_POWER_CONDITION`. The old
+  spelling is gone.
+- `LWPConst.hpp`: documented the values of the hub, device, property, alert,
+  battery, button, colour and port number enums. The MicroPython bindings make
+  their modules and documentation from these enums.
+
 ## 3.1.0 — 2026-12-06
 
 ### `Port::getActiveModes()`

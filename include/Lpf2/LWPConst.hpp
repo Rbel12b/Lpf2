@@ -44,14 +44,14 @@ namespace Lpf2
 
     enum class HubType
     {
-        UNKNOWNHUB = 0,
-        BOOST_MOVE_HUB = 2,
-        POWERED_UP_HUB = 3,
-        POWERED_UP_REMOTE = 4,
-        DUPLO_TRAIN_HUB = 5,
-        CONTROL_PLUS_HUB = 6,
-        MARIO_HUB = 7,
-        INVENTOR_HUB = 8,
+        UNKNOWNHUB = 0,        ///< Unknown or unset hub type.
+        BOOST_MOVE_HUB = 2,    ///< LEGO Boost Move Hub.
+        POWERED_UP_HUB = 3,    ///< LEGO Powered-Up 2-port hub.
+        POWERED_UP_REMOTE = 4, ///< LEGO Powered-Up remote control.
+        DUPLO_TRAIN_HUB = 5,   ///< LEGO Duplo train hub.
+        CONTROL_PLUS_HUB = 6,  ///< LEGO Technic Control+ hub.
+        MARIO_HUB = 7,         ///< LEGO Super Mario hub.
+        INVENTOR_HUB = 8,      ///< LEGO SPIKE Prime / MINDSTORMS Robot Inventor hub.
     };
 
     enum BLEManufacturerData
@@ -84,49 +84,50 @@ namespace Lpf2
 
     enum class DeviceType
     {
-        UNKNOWNDEVICE = 0,
-        SIMPLE_MEDIUM_LINEAR_MOTOR = 1,
-        TRAIN_MOTOR = 2,
-        LIGHT = 8,
-        VOLTAGE_SENSOR = 20,
-        CURRENT_SENSOR = 21,
-        PIEZO_BUZZER = 22,
-        HUB_LED = 23,
-        TILT_SENSOR = 34,
-        MOTION_SENSOR = 35,
-        COLOR_DISTANCE_SENSOR = 37,
-        MEDIUM_LINEAR_MOTOR = 38,
-        MOVE_HUB_MEDIUM_LINEAR_MOTOR = 39,
-        MOVE_HUB_TILT_SENSOR = 40,
-        DUPLO_TRAIN_BASE_MOTOR = 41,
-        DUPLO_TRAIN_BASE_SPEAKER = 42,
-        DUPLO_TRAIN_BASE_COLOR_SENSOR = 43,
-        DUPLO_TRAIN_BASE_SPEEDOMETER = 44,
-        TECHNIC_LARGE_LINEAR_MOTOR = 46,   // Technic Control+
-        TECHNIC_XLARGE_LINEAR_MOTOR = 47,  // Technic Control+
-        TECHNIC_MEDIUM_ANGULAR_MOTOR = 48, // Spike Prime
-        TECHNIC_LARGE_ANGULAR_MOTOR = 49,  // Spike Prime
-        TECHNIC_MEDIUM_HUB_GEST_SENSOR = 54,
-        REMOTE_CONTROL_BUTTON = 55,
-        REMOTE_CONTROL_RSSI = 56,
-        TECHNIC_MEDIUM_HUB_ACCELEROMETER = 57,
-        TECHNIC_MEDIUM_HUB_GYRO_SENSOR = 58,
-        TECHNIC_MEDIUM_HUB_TILT_SENSOR = 59,
-        TECHNIC_MEDIUM_HUB_TEMPERATURE_SENSOR = 60,
-        TECHNIC_COLOR_SENSOR = 61,              // Spike Prime
-        TECHNIC_DISTANCE_SENSOR = 62,           // Spike Prime
-        TECHNIC_FORCE_SENSOR = 63,              // Spike Prime
-        MARIO_HUB_GESTURE_SENSOR = 71,          // https://github.com/bricklife/LEGO-Mario-Reveng
-        MARIO_HUB_BARCODE_SENSOR = 73,          // https://github.com/bricklife/LEGO-Mario-Reveng
-        MARIO_HUB_PANT_SENSOR = 74,             // https://github.com/bricklife/LEGO-Mario-Reveng
-        TECHNIC_MEDIUM_ANGULAR_MOTOR_GREY = 75, // Mindstorms
-        TECHNIC_LARGE_ANGULAR_MOTOR_GREY = 76,  // Mindstorms
+        UNKNOWNDEVICE = 0,                          ///< No device / unrecognised type.
+        SIMPLE_MEDIUM_LINEAR_MOTOR = 1,             ///< WeDo 2.0 medium motor, without an encoder.
+        TRAIN_MOTOR = 2,                            ///< Powered-Up train motor.
+        LIGHT = 8,                                  ///< Powered-Up light.
+        VOLTAGE_SENSOR = 20,                        ///< Hub voltage sensor.
+        CURRENT_SENSOR = 21,                        ///< Hub current sensor.
+        PIEZO_BUZZER = 22,                          ///< Piezo buzzer.
+        HUB_LED = 23,                               ///< Hub built-in RGB LED.
+        TILT_SENSOR = 34,                           ///< WeDo tilt sensor.
+        MOTION_SENSOR = 35,                         ///< WeDo motion sensor.
+        COLOR_DISTANCE_SENSOR = 37,                 ///< Boost color & distance sensor.
+        MEDIUM_LINEAR_MOTOR = 38,                   ///< Boost medium linear motor.
+        MOVE_HUB_MEDIUM_LINEAR_MOTOR = 39,          ///< Boost Move Hub built-in medium linear motor.
+        MOVE_HUB_TILT_SENSOR = 40,                  ///< Boost Move Hub built-in tilt sensor.
+        DUPLO_TRAIN_BASE_MOTOR = 41,                ///< Duplo train base motor.
+        DUPLO_TRAIN_BASE_SPEAKER = 42,              ///< Duplo train base speaker.
+        DUPLO_TRAIN_BASE_COLOR_SENSOR = 43,         ///< Duplo train base colour sensor.
+        DUPLO_TRAIN_BASE_SPEEDOMETER = 44,          ///< Duplo train base speedometer.
+        TECHNIC_LARGE_LINEAR_MOTOR = 46,            ///< Technic Control+ large linear motor.
+        TECHNIC_XLARGE_LINEAR_MOTOR = 47,           ///< Technic Control+ XL linear motor.
+        TECHNIC_MEDIUM_ANGULAR_MOTOR = 48,          ///< SPIKE Prime medium angular motor.
+        TECHNIC_LARGE_ANGULAR_MOTOR = 49,           ///< SPIKE Prime large angular motor.
+        TECHNIC_MEDIUM_HUB_GEST_SENSOR = 54,        ///< Technic medium hub built-in gesture sensor.
+        REMOTE_CONTROL_BUTTON = 55,                 ///< Powered-Up remote control button pair.
+        REMOTE_CONTROL_RSSI = 56,                   ///< Powered-Up remote control RSSI sensor.
+        TECHNIC_MEDIUM_HUB_ACCELEROMETER = 57,      ///< Technic medium hub built-in accelerometer.
+        TECHNIC_MEDIUM_HUB_GYRO_SENSOR = 58,        ///< Technic medium hub built-in gyroscope.
+        TECHNIC_MEDIUM_HUB_TILT_SENSOR = 59,        ///< Technic medium hub built-in tilt sensor.
+        TECHNIC_MEDIUM_HUB_TEMPERATURE_SENSOR = 60, ///< Technic medium hub built-in temperature sensor.
+        TECHNIC_COLOR_SENSOR = 61,                  ///< Technic colour sensor.
+        TECHNIC_DISTANCE_SENSOR = 62,               ///< Technic distance sensor.
+        TECHNIC_FORCE_SENSOR = 63,                  ///< Technic force sensor.
+        // Mario: https://github.com/bricklife/LEGO-Mario-Reveng
+        MARIO_HUB_GESTURE_SENSOR = 71,          ///< Mario hub gesture sensor.
+        MARIO_HUB_BARCODE_SENSOR = 73,          ///< Mario hub barcode sensor.
+        MARIO_HUB_PANT_SENSOR = 74,             ///< Mario hub pants sensor.
+        TECHNIC_MEDIUM_ANGULAR_MOTOR_GREY = 75, ///< Technic grey medium angular motor.
+        TECHNIC_LARGE_ANGULAR_MOTOR_GREY = 76,  ///< Technic grey large angular motor.
         // EV3 motors have no official LPF2 ID (they predate LPF2 and use the
         // EV3 UART protocol). These values are picked in an unused range so
         // scripts can force the type via Lpf2::Local::Port::forceDeviceType()
         // and drive them as raw PWM motors.
-        EV3_MEDIUM_MOTOR = 100,
-        EV3_LARGE_MOTOR = 101,
+        EV3_MEDIUM_MOTOR = 100, ///< Mindstorms EV3 medium motor. No official LPF2 ID; assigned locally.
+        EV3_LARGE_MOTOR = 101,  ///< Mindstorms EV3 large motor. No official LPF2 ID; assigned locally.
     };
 
     enum ModeNum
@@ -165,21 +166,21 @@ namespace Lpf2
 
     enum class HubPropertyType
     {
-        ADVERTISING_NAME = 0x01,
-        BUTTON = 0x02,
-        FW_VERSION = 0x03,
-        HW_VERSION = 0x04,
-        RSSI = 0x05,
-        BATTERY_VOLTAGE = 0x06,
-        BATTERY_TYPE = 0x07,
-        MANUFACTURER_NAME = 0x08,
-        RADIO_FIRMWARE_VERSION = 0x09,
-        LEGO_WIRELESS_PROTOCOL_VERSION = 0x0A,
-        SYSTEM_TYPE_ID = 0x0B,
-        HW_NETWORK_ID = 0x0C,
-        PRIMARY_MAC_ADDRESS = 0x0D,
-        SECONDARY_MAC_ADDRESS = 0x0E,
-        HARDWARE_NETWORK_FAMILY = 0x0F,
+        ADVERTISING_NAME = 0x01,               ///< Advertised hub name (UTF-8, up to 14 bytes).
+        BUTTON = 0x02,                         ///< Power-button state.
+        FW_VERSION = 0x03,                     ///< Firmware version.
+        HW_VERSION = 0x04,                     ///< Hardware version.
+        RSSI = 0x05,                           ///< BLE RSSI (dBm, signed).
+        BATTERY_VOLTAGE = 0x06,                ///< Battery level percentage (0..100).
+        BATTERY_TYPE = 0x07,                   ///< Battery type.
+        MANUFACTURER_NAME = 0x08,              ///< Manufacturer name string.
+        RADIO_FIRMWARE_VERSION = 0x09,         ///< Radio firmware version string.
+        LEGO_WIRELESS_PROTOCOL_VERSION = 0x0A, ///< LWP version reported by the hub.
+        SYSTEM_TYPE_ID = 0x0B,                 ///< System/hub type id byte.
+        HW_NETWORK_ID = 0x0C,                  ///< Hardware network id.
+        PRIMARY_MAC_ADDRESS = 0x0D,            ///< Primary BLE MAC.
+        SECONDARY_MAC_ADDRESS = 0x0E,          ///< Secondary BLE MAC (for hubs with two radios).
+        HARDWARE_NETWORK_FAMILY = 0x0F,        ///< Hardware network family byte.
         END,
     };
 
@@ -199,10 +200,10 @@ namespace Lpf2
 
     enum class HubAlertType
     {
-        LOW_BATTERY = 0x01,
-        HIGH_CURRENT = 0x02,
-        LOW_SIGNAL_STRENGTH = 0x03,
-        OVER_POWER_CONITION = 0x04,
+        LOW_BATTERY = 0x01,          ///< Battery voltage below the configured minimum.
+        HIGH_CURRENT = 0x02,         ///< Motor / port current above safe limit.
+        LOW_SIGNAL_STRENGTH = 0x03,  ///< BLE RSSI below acceptable threshold.
+        OVER_POWER_CONDITION = 0x04, ///< Sustained over-power condition on one or more ports.
         END,
     };
 
@@ -216,17 +217,17 @@ namespace Lpf2
 
     enum class BatteryType
     {
-        NORMAL = 0x00,
-        RECHARGEABLE = 0x01,
+        NORMAL = 0x00,       ///< Non-rechargeable (AA / AAA).
+        RECHARGEABLE = 0x01, ///< Rechargeable pack.
     };
 
     enum class ButtonState
     {
-        PRESSED = 0x01,
-        RELEASED = 0x00,
-        UP = 0x01,
-        DOWN = 0xff,
-        STOP = 0x7f,
+        PRESSED = 0x01,  ///< Hub power button pressed.
+        RELEASED = 0x00, ///< Hub power button released.
+        UP = 0x01,       ///< Remote button: ``+`` (up).
+        DOWN = 0xff,     ///< Remote button: ``-`` (down).
+        STOP = 0x7f,     ///< Remote button: red (stop).
     };
 
     enum class HubPropertyOperation
@@ -262,19 +263,19 @@ namespace Lpf2
 
     enum ColorIDX : uint8_t
     {
-        BLACK = 0,
-        PINK = 1,
-        PURPLE = 2,
-        BLUE = 3,
-        LIGHTBLUE = 4,
-        CYAN = 5,
-        GREEN = 6,
-        YELLOW = 7,
-        ORANGE = 8,
-        RED = 9,
-        WHITE = 10,
-        NUM_COLORS,
-        NONE = 255,
+        BLACK = 0,     ///< Black / off.
+        PINK = 1,      ///< Pink.
+        PURPLE = 2,    ///< Purple.
+        BLUE = 3,      ///< Blue.
+        LIGHTBLUE = 4, ///< Light blue.
+        CYAN = 5,      ///< Cyan.
+        GREEN = 6,     ///< Green.
+        YELLOW = 7,    ///< Yellow.
+        ORANGE = 8,    ///< Orange.
+        RED = 9,       ///< Red.
+        WHITE = 10,    ///< White.
+        NUM_COLORS,    ///< How many colors there are (BLACK to WHITE).
+        NONE = 255,    ///< Sentinel: no colour / unknown.
     };
 
     enum class ModeInfoType
@@ -400,69 +401,69 @@ namespace Lpf2
 
     enum class ControlPlusHubPort : PortNum
     {
-        A = 0x00,
-        B = 0x01,
-        C = 0x02,
-        D = 0x03,
-        LED = 0x32,
-        CURRENT = 0x3B,
-        VOLTAGE = 0x3C,
-        TEMP = 0x3D,
-        TEMP2 = 0x60,
-        ACCELEROMETER = 0x61,
-        GYRO = 0x62,
-        TILT = 0x63,
-        GESTURE = 0x64,
+        A = 0x00,             ///< External port A.
+        B = 0x01,             ///< External port B.
+        C = 0x02,             ///< External port C.
+        D = 0x03,             ///< External port D.
+        LED = 0x32,           ///< Built-in hub RGB LED.
+        CURRENT = 0x3B,       ///< Built-in current sensor.
+        VOLTAGE = 0x3C,       ///< Built-in voltage sensor.
+        TEMP = 0x3D,          ///< Built-in primary temperature sensor.
+        TEMP2 = 0x60,         ///< Built-in secondary temperature sensor.
+        ACCELEROMETER = 0x61, ///< Built-in accelerometer.
+        GYRO = 0x62,          ///< Built-in gyroscope.
+        TILT = 0x63,          ///< Built-in tilt sensor.
+        GESTURE = 0x64,       ///< Built-in gesture sensor.
     };
 
     enum class DuploTrainHubPort : PortNum
     {
-        MOTOR = 0x00,
-        LED = 0x11,
-        SPEAKER = 0x01,
-        COLOR = 0x12,
-        SPEEDOMETER = 0x13,
-        VOLTAGE = 0x14,
+        MOTOR = 0x00,       ///< Built-in train motor.
+        LED = 0x11,         ///< Built-in hub LED.
+        SPEAKER = 0x01,     ///< Built-in speaker.
+        COLOR = 0x12,       ///< Built-in colour sensor.
+        SPEEDOMETER = 0x13, ///< Built-in speedometer.
+        VOLTAGE = 0x14,     ///< Built-in voltage sensor.
     };
 
     enum class MoveHubPort : PortNum
     {
-        A = 0x00,
-        B = 0x01,
-        AB = 0x10,
-        C = 0x02,
-        D = 0x03,
-        LED = 0x32,
-        TILT = 0x3A,
-        CURRENT = 0x3B,
-        VOLTAGE = 0x3C,
+        A = 0x00,       ///< Built-in motor A.
+        B = 0x01,       ///< Built-in motor B.
+        AB = 0x10,      ///< Virtual A+B synchronised motor pair.
+        C = 0x02,       ///< External port C.
+        D = 0x03,       ///< External port D.
+        LED = 0x32,     ///< Built-in hub LED.
+        TILT = 0x3A,    ///< Built-in tilt sensor.
+        CURRENT = 0x3B, ///< Built-in current sensor.
+        VOLTAGE = 0x3C, ///< Built-in voltage sensor.
     };
 
     enum class PoweredUpHubPort : PortNum
     {
-        A = 0x00,
-        B = 0x01,
-        LED = 0x32,
-        CURRENT = 0x3B,
-        VOLTAGE = 0x3C,
+        A = 0x00,       ///< External port A.
+        B = 0x01,       ///< External port B.
+        LED = 0x32,     ///< Built-in hub LED.
+        CURRENT = 0x3B, ///< Built-in current sensor.
+        VOLTAGE = 0x3C, ///< Built-in voltage sensor.
     };
 
     enum class PoweredUpRemoteHubPort : PortNum
     {
-        LEFT = 0x00,
-        RIGHT = 0x01,
-        LED = 0x34,
-        VOLTAGE = 0x3B,
-        RSSI = 0x3C,
+        LEFT = 0x00,    ///< Left button-pair port.
+        RIGHT = 0x01,   ///< Right button-pair port.
+        LED = 0x34,     ///< Built-in remote LED.
+        VOLTAGE = 0x3B, ///< Built-in voltage sensor.
+        RSSI = 0x3C,    ///< BLE RSSI reporter.
     };
 
     // https://github.com/bricklife/LEGO-Mario-Reveng/blob/master/IOType-0x4a.md
     enum class MarioHubPort : PortNum
     {
-        GESTURE = 0x00,
-        BARCODE = 0x01,
-        PANTS = 0x02,
-        VOLTAGE = 0x06,
+        GESTURE = 0x00, ///< Gesture sensor.
+        BARCODE = 0x01, ///< Barcode/tag reader.
+        PANTS = 0x02,   ///< Pants (character costume) sensor.
+        VOLTAGE = 0x06, ///< Battery voltage sensor.
     };
 
     // Data formats
