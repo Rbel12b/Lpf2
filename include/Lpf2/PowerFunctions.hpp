@@ -63,6 +63,7 @@ namespace Lpf2
          * @param channel 0 to 3 (the switch of the receiver is labelled 1 to 4)
          */
         explicit PowerFunctions(int pin, uint8_t channel = 0);
+        virtual ~PowerFunctions() = default;
 
         /**
          * @brief Configure the GPIO. Call once before the first command.
@@ -92,6 +93,12 @@ namespace Lpf2
          * @brief Decrease the speed of an output by one step.
          */
         void decrement(Output output);
+
+    protected:
+        /**
+         * @brief Wait between two messages. Override it to do so in another way.
+         */
+        virtual void pause(uint32_t ms);
 
     private:
         static uint8_t speedToPwm(int8_t speed);

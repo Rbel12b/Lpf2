@@ -12,6 +12,7 @@
   [Arduino-PowerFunctions](https://github.com/jurriaan/Arduino-PowerFunctions) by
   Jurriaan Pruis and its version in Legoino (MIT License, notice in the files).
   See `docs/power-functions.md`.
+  `pause()` can be overridden to do something between the messages.
 - Fixed: `Remote::Port::startSpeedForTime()`, `startSpeedForDegrees()` and
   `gotoAbsPosition()` left the end state out of the message, so `endState` had
   no effect and `useProfile` was sent in its place.

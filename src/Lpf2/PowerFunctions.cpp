@@ -112,6 +112,11 @@ namespace Lpf2
         m_toggle ^= 0x8;
     }
 
+    void PowerFunctions::pause(uint32_t ms)
+    {
+        vTaskDelay(pdMS_TO_TICKS(ms));
+    }
+
     void PowerFunctions::send(uint8_t nibble1, uint8_t nibble2, uint8_t nibble3)
     {
         const uint8_t checksum = 0xF ^ nibble1 ^ nibble2 ^ nibble3;
@@ -121,14 +126,14 @@ namespace Lpf2
         {
             // The pauses depend on the channel, so that the messages of
             // several senders do not collide every time
-            uint32_t pause;
+            uint32_t messages;
             if (i == 0)
-                pause = 3 - m_channel;
+                messages = 3 - m_channel;
             else if (i < 3)
-                pause = 5;
+                messages = 5;
             else
-                pause = 5 + (m_channel + 1) * 2;
-            vTaskDelay(pdMS_TO_TICKS(pause * MAX_MESSAGE_MS));
+                messages = 5 + (m_channel + 1) * 2;
+            pause(messages * MAX_MESSAGE_MS);
 
             sendBit(PAUSE_START_STOP);
             for (int bit = 15; bit >= 0; bit--)

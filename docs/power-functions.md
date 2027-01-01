@@ -22,7 +22,8 @@ ir.setSpeed(Lpf2::PowerFunctions::Output::RED, Lpf2::PowerFunctions::BRAKE);
 Every command is sent five times and blocks its task for about half a second.
 The 38 kHz signal is made in software: do not send from a task that has to react
 quickly. `examples/EmulatedTrainHub` shows how to send from `loop()` what
-arrives in another task.
+arrives in another task. To do something else between the five messages,
+override `pause(ms)`; the MicroPython bindings let other threads run there.
 
 ## Credits
 
