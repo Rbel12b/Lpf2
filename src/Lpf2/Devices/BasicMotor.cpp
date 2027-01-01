@@ -31,6 +31,8 @@ namespace Lpf2::Devices
 
     void BasicMotor::startPower(int8_t pw)
     {
+        if (!_exists())
+            return;
         m_port.startPower(pw);
     }
 

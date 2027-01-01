@@ -31,11 +31,15 @@ namespace Lpf2::Devices
 
     void HubLED::setColorIdx(ColorIDX color)
     {
+        if (!_exists())
+            return;
         m_port.writeData(0, {static_cast<uint8_t>(color)});
     }
 
     void HubLED::setColor(uint8_t r, uint8_t g, uint8_t b)
     {
+        if (!_exists())
+            return;
         m_port.writeData(1, {r, g, b});
     }
 

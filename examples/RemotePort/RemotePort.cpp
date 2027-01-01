@@ -78,7 +78,7 @@ void loop()
 
         static bool firstTime = true;
 
-        if (auto *dev = portA.device())
+        if (auto dev = portA.device())
         {
             if (auto device = static_cast<Lpf2::Devices::TechnicColorSensorControl *>
                 (dev->getCapability(Lpf2::Devices::TechnicColorSensor::CAP)))

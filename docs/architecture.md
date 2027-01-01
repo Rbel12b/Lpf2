@@ -6,7 +6,7 @@
 include/Lpf2/
 ├── config.hpp                # Compile-time configuration
 ├── LWPConst.hpp              # LWP protocol constants and enums
-├── Port.hpp                  # Base Port interface + PortDevice + DeviceSlot
+├── Port.hpp                  # Base Port interface + PortDevice
 ├── Device.hpp                # Base Device interface
 ├── DeviceDesc.hpp            # Mode/descriptor data structures
 ├── DeviceDescLib.hpp         # Device descriptor library (built-in mode tables)
@@ -14,6 +14,8 @@ include/Lpf2/
 ├── DeviceManager.hpp         # Deprecated shim — Port now owns device lifecycle directly
 ├── Hub.hpp                   # LEGO Hub BLE control
 ├── HubEmulation.hpp          # LEGO Hub BLE emulation
+├── SimpleHub.hpp             # High-level wrapper around Hub
+├── PowerFunctions.hpp        # Power Functions IR sender
 ├── Devices/                  # Concrete device implementations
 │   ├── BasicMotor.hpp
 │   ├── EncoderMotor.hpp
@@ -57,6 +59,23 @@ include/Lpf2/
 | `Local::EmulatedPort` | Slave: presents as a LPF2 device to a host (hub or `Local::Port`) |
 | `Remote::Port` | Proxy to a device attached to a LEGO Hub over BLE |
 | `Virtual::Port` | Port inside a hub-emulation context |
+
+### Ownership
+
+Objects that more than one party holds are shared through `std::shared_ptr`;
+none of them has to outlive another:
+
+| Holder | Shares |
+| --- | --- |
+| `Port::device()` | the typed `Device` (tracks unplug / re-plug, see [device-manager.md](device-manager.md#device-lifetime--invalidation)) |
+| `Hub::getPort()` | a `Remote::Port` (inert once the `Hub` is gone) |
+| `PortExpander::getPort()` | a `PortExpander::Port` (weak link to the expander; inert once it is gone) |
+| `HubEmulation::attachPort()` | the attached `Port` |
+| `Virtual::Port::attachDevice()`, `Local::EmulatedPort::attachDevice()` | the emulated `Virtual::Device` |
+| `Virtual::PortExpanderDevice::attachPort()` | the attached `Port` |
+
+Whoever installs a callback capturing `this` on a shared object removes it
+when it lets go (detach, removal, destruction).
 
 ### Device
 

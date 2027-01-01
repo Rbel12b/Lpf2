@@ -78,14 +78,14 @@ void loop()
 
         static bool firstTime = true;
 
-        if (auto *dev = portA.device())
+        if (auto dev = portA.device())
         {
-            if (auto device = dynamic_cast<Lpf2::Devices::TechnicColorSensorControl *>(dev))
+            if (auto device = dynamic_cast<Lpf2::Devices::TechnicColorSensorControl *>(dev.get()))
             {
                 Serial.print("Color idx: ");
                 Serial.println(device->getColorIdx());
             }
-            else if (auto device = dynamic_cast<Lpf2::Devices::EncoderMotorControl *>(dev))
+            else if (auto device = dynamic_cast<Lpf2::Devices::EncoderMotorControl *>(dev.get()))
             {
                 if (firstTime)
                 {
@@ -93,7 +93,7 @@ void loop()
                     firstTime = false;
                 }
             }
-            else if (auto device = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev))
+            else if (auto device = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev.get()))
             {
                 device->startPower(-50);
             }

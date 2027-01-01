@@ -68,4 +68,40 @@ Lpf2::DeviceRegistry::registerDefault();
 | `RemotePortRtti` | Control a device attached to a LEGO Hub over BLE (Uses `dynamic_cast` instead of capability interface) |
 | `EmulatedHub` | Emulate a LEGO Hub that another controller connects to |
 
+Adapted from the examples of [Legoino](https://github.com/corneliusmunz/legoino)
+(MIT, see `examples/LEGOINO_LICENSE`):
+
+| Example | Description |
+| --- | --- |
+| `TrainHub` | Powered Up hub: drive a train motor, set the LED and the hub name |
+| `ControlPlusHub` | Technic hub: run a motor with regulated speed |
+| `ControlPlusHubAbsolute` | Technic hub: steering with calibration and absolute positions |
+| `Boost` | Move Hub: drive a model around the Boost map, switch the hub off |
+| `ColorSensor` | Show the color seen by a Boost color & distance sensor on the hub LED |
+| `DistanceSensor` | Show the distance measured by the same sensor on the hub LED |
+| `RotationSensor` | Read the position of a motor, reset it with the hub button |
+| `TrainColor` | Train that reacts to colored tiles and the hub button |
+| `MoveHubDeviceInfo` | Read hub properties, voltage, current and tilt |
+| `Mario` | Read the sensors of LEGO Super Mario |
+| `DuploTrainBase` | Duplo train: speedometer, color sensor, sounds |
+| `PoweredUpRemote` | Control a train with a Powered Up remote |
+| `PoweredUpRemoteBoost` | Control the Boost model Vernie with a Powered Up remote |
+| `TwoTrainHubs` | Two trains, chosen by Bluetooth address, and one remote |
+| `MultipleTrainHubs` | Four connections at once (needs `-DCONFIG_BT_NIMBLE_MAX_CONNECTIONS=4`) |
+| `EmulatedTrainHub` | Emulate a train hub that controls Power Functions motors over IR |
+| `PowerFunctions` | Send Power Functions IR commands with `Lpf2::PowerFunctions` |
+
+With the high-level class [`SimpleHub`](simple-hub.md), after the examples of
+[esp32_PoweredUp](https://github.com/lemio/esp32_PoweredUp):
+
+| Example | Description |
+| --- | --- |
+| `SimpleButtonMotor` | Run a motor with the button of the ESP32 board |
+| `SimpleSensorMotor` | Distance sensor sets motor speed and LED color |
+| `SimpleTrainHub` | Drive a train back and forth, print the tilt angles |
+| `SimpleMultiSensor` | Several sensors on one hub |
+| `SimpleTrainRemote` | Control a train with a remote, with a NeoPixel speed gauge |
+| `SimpleWifiControl` | Control a motor from a web page |
+| `SimpleAnalogThrottle` | Potentiometer as throttle of a train |
+
 Open the library in VS Code and select the example's PlatformIO environment to build.

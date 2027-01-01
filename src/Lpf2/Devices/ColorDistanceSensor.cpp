@@ -61,6 +61,8 @@ namespace Lpf2::Devices
 
     bool ColorDistanceSensor::init()
     {
+        if (!_exists())
+            return false;
         return m_port.setModeCombo(0) == 0; // 0x004F
     }
 
@@ -71,50 +73,48 @@ namespace Lpf2::Devices
 
     ColorIDX ColorDistanceSensor::getColorIdx()
     {
-        if (!m_comboActive || m_modeActive != MODE_COLOR)
-        {
-            setMode(MODE_COLOR);
-        }
+        if (!_exists())
+            return ColorIDX::NONE;
+        ensureMode(MODE_COLOR);
 
         return ColorIDX((int)m_port.getValue(MODE_COLOR, 0));
     }
 
     float ColorDistanceSensor::getDistance()
     {
-        if (!m_comboActive || m_modeActive != MODE_DIST)
-        {
-            setMode(MODE_DIST);
-        }
+        if (!_exists())
+            return 0.0f;
+        ensureMode(MODE_DIST);
 
         return m_port.getValue(MODE_DIST, 0);
     }
 
     float ColorDistanceSensor::getReflectivity()
     {
-        if (!m_comboActive || m_modeActive != MODE_REFLT)
-        {
-            setMode(MODE_REFLT);
-        }
+        if (!_exists())
+            return 0.0f;
+        ensureMode(MODE_REFLT);
 
         return m_port.getValue(MODE_REFLT, 0);
     }
 
     float ColorDistanceSensor::getAmbientLight()
     {
-        if (!m_comboActive || m_modeActive != MODE_AMBI)
-        {
-            setMode(MODE_AMBI);
-        }
+        if (!_exists())
+            return 0.0f;
+        ensureMode(MODE_AMBI);
 
         return m_port.getValue(MODE_AMBI, 0);
     }
 
     void ColorDistanceSensor::getRGB(uint16_t &r, uint16_t &g, uint16_t &b)
     {
-        if (!m_comboActive || m_modeActive != MODE_RGB)
+        if (!_exists())
         {
-            setMode(MODE_RGB);
+            r = g = b = 0;
+            return;
         }
+        ensureMode(MODE_RGB);
 
         r = static_cast<uint16_t>(m_port.getValue(MODE_RGB, 0));
         g = static_cast<uint16_t>(m_port.getValue(MODE_RGB, 1));
@@ -123,25 +123,34 @@ namespace Lpf2::Devices
 
     void ColorDistanceSensor::setIrTx(uint16_t value)
     {
+        if (!_exists())
+            return;
         m_port.writeData(MODE_IR, {static_cast<uint8_t>(value & 0xFF), static_cast<uint8_t>((value >> 8) & 0xFF)});
     }
 
     void ColorDistanceSensor::setLedColor(ColorIDX color)
     {
+        if (!_exists())
+            return;
         m_port.writeData(MODE_LED, {(uint8_t)color});
+    }
+
+    void ColorDistanceSensor::ensureMode(uint8_t modeNum)
+    {
+        if (!(m_port.getActiveModes() & (1u << modeNum)))
+            setMode(modeNum);
     }
 
     int ColorDistanceSensor::setMode(uint8_t modeNum, float delta)
     {
+        if (!_exists())
+            return 1;
         if (modeNum == 0 || modeNum == 1 || modeNum == 2 || modeNum == 3 || modeNum == 6)
         {
-            m_comboActive = true;
             return m_port.setModeCombo(0, {delta, delta, delta, delta, delta});
         }
         else
         {
-            m_modeActive = modeNum;
-            m_comboActive = false;
             return m_port.setMode(modeNum, delta);
         }
     }

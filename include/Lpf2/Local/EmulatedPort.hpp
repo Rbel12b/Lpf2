@@ -23,6 +23,7 @@
 #include "Lpf2/Local/Serial.hpp"
 #include "Lpf2/Local/SerialDef.hpp"
 #include "Lpf2/Util/mutex.hpp"
+#include <memory>
 
 namespace Lpf2::Local
 {
@@ -36,8 +37,14 @@ namespace Lpf2::Local
     public:
         EmulatedPort() = delete;
         EmulatedPort(Uart &uart) : m_serial(&uart) {};
+        /// Unhooks the device's value callback (the device may outlive the port).
+        ~EmulatedPort();
 
-        void attachDevice(Lpf2::Virtual::Device &device);
+        /**
+         * @brief Emulate @p device on this port. The port shares ownership of
+         * it; the caller may drop its own reference.
+         */
+        void attachDevice(std::shared_ptr<Lpf2::Virtual::Device> device);
         void detachDevice();
 
         void init();
@@ -79,7 +86,7 @@ namespace Lpf2::Local
         Writer m_writer;
         Parser m_parser;
 
-        Lpf2::Virtual::Device *m_device = nullptr;
+        std::shared_ptr<Lpf2::Virtual::Device> m_device;
 
         enum class InfoState
         {

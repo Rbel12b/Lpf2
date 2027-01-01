@@ -16,7 +16,11 @@
  *  */
 
 #include "Lpf2/log/log.h"
+#include "soc/soc_caps.h"
+#if SOC_USB_SERIAL_JTAG_SUPPORTED
 #include "driver/usb_serial_jtag.h"
+#endif
+#include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <stdarg.h>
 #include <stdio.h>
@@ -59,7 +63,7 @@ void lpf2_set_runtime_log_level(uint16_t level)
 
 QueueHandle_t logMutex = xSemaphoreCreateMutex();
 
-#if LPF2_USE_ARDUINO_SERIAL == 0
+#if LPF2_USE_ARDUINO_SERIAL == 0 && SOC_USB_SERIAL_JTAG_SUPPORTED
 
 static usb_serial_jtag_driver_config_t usb_jtag_cfg;
 
@@ -96,6 +100,29 @@ extern "C" int lpf2_log_printf(const char *fmt, ...)
             usb_serial_jtag_write_bytes((const uint8_t *)buffer, len, 10);
         }
     }
+    va_end(args);
+    xSemaphoreGive(logMutex);
+    return len;
+}
+
+#elif LPF2_USE_ARDUINO_SERIAL == 0
+
+// No USB-Serial-JTAG on this chip (ESP32, ESP32-S2, ESP32-C2): without a
+// vprintf hook, logs go to stdout (the ESP-IDF console).
+esp_err_t lpf2_log_init(void)
+{
+    return ESP_OK;
+}
+
+extern "C" int lpf2_log_printf(const char *fmt, ...)
+{
+    if (!fmt || strlen(fmt) == 0) {
+        return 0;
+    }
+    xSemaphoreTake(logMutex, portMAX_DELAY);
+    va_list args;
+    va_start(args, fmt);
+    int len = s_log_fn ? s_log_fn(fmt, args) : vprintf(fmt, args);
     va_end(args);
     xSemaphoreGive(logMutex);
     return len;

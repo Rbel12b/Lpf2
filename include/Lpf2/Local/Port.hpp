@@ -111,6 +111,16 @@ namespace Lpf2::Local
         void setPower(uint8_t pin1, uint8_t pin2);
         bool isDeviceConnected() override;
 
+        /// From the port's own mode / combo state (also set by the default mode chosen after enumeration).
+        uint16_t getActiveModes() const override
+        {
+            if (m_modeData.empty())
+                return 0;
+            if (m_activeCombo >= 0 && (size_t)m_activeCombo < m_modeCombos.size())
+                return m_modeCombos[m_activeCombo];
+            return m_mode < 16 ? (uint16_t)(1u << m_mode) : 0;
+        }
+
         int setMode(uint8_t mode, float delta = 1.0f) override;
         int setModeCombo(uint8_t idx, const std::vector<float>& deltas = {}) override;
 

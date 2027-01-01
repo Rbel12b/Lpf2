@@ -30,7 +30,8 @@ Lpf2::HubEmulation hub("Technic Hub", Lpf2::HubType::CONTROL_PLUS_HUB);
 #include "../LocalPort/device.hpp"
 #include "Lpf2/Local/Port.hpp"
 Esp32IO io(1);
-Lpf2::Local::Port port(io);
+// Shared with the HubEmulation (attachPort takes shared ownership).
+auto port = std::make_shared<Lpf2::Local::Port>(io);
 #endif
 
 void setup()
@@ -46,8 +47,8 @@ void setup()
 
 #ifdef USE_LOCAL_PORT
     io.init(15, 16, 21, 10);
-    port.init();
-    hub.attachPort(Lpf2::PortNum(Lpf2::ControlPlusHubPort::A), &port);
+    port->init();
+    hub.attachPort(Lpf2::PortNum(Lpf2::ControlPlusHubPort::A), port);
 #endif
 }
 
@@ -64,6 +65,6 @@ void loop()
     }
 
 #ifdef USE_LOCAL_PORT
-    port.update();
+    port->update();
 #endif
 }

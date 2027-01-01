@@ -1,5 +1,205 @@
 # Changelog
 
+## 3.3.0 — 2027-01-01
+
+- New `Lpf2::SimpleHub` (`Lpf2/SimpleHub.hpp`): high-level access to a hub or
+  Powered Up remote. It connects and reconnects, finds motors, lights and
+  sensors by itself and reports input through callbacks. See
+  `docs/simple-hub.md`. Interface idea:
+  [esp32_PoweredUp](https://github.com/lemio/esp32_PoweredUp) by Geert Roumen.
+- New `Lpf2::PowerFunctions` (`Lpf2/PowerFunctions.hpp`): controls LEGO Power
+  Functions IR receivers. Based on
+  [Arduino-PowerFunctions](https://github.com/jurriaan/Arduino-PowerFunctions) by
+  Jurriaan Pruis and its version in Legoino (MIT License, notice in the files).
+  See `docs/power-functions.md`.
+  `pause()` can be overridden to do something between the messages.
+- Fixed: `Remote::Port::startSpeedForTime()`, `startSpeedForDegrees()` and
+  `gotoAbsPosition()` left the end state out of the message, so `endState` had
+  no effect and `useProfile` was sent in its place.
+- Fixed: the getters of `ColorDistanceSensor` and `TechnicColorSensor` selected
+  the mode again on every call, except for the color. They now do so only if the
+  port does not already send that mode. `TechnicColorSensor::getAmbientLight()`
+  also selects its mode again after another getter was used.
+- Fixed: `Hub::setPortMode()` sent every byte of `delta` as 0 or 1, so remote
+  ports ignored other deltas than 0 and 1.
+- Fixed: `Remote::Port::presetEncoder()` sent a wrong highest byte for
+  positions beyond about +/- 16000.
+- New examples, adapted from [Legoino](https://github.com/corneliusmunz/legoino)
+  (MIT License, see `examples/LEGOINO_LICENSE`): train, Technic, Boost, Duplo and
+  Mario hubs, sensors, Powered Up remotes, several hubs at once, and Power
+  Functions IR. The list is in `docs/getting-started.md`.
+- New examples `Simple*` for `SimpleHub`, after those of esp32_PoweredUp.
+
+## 3.2.0 — 2026-12-30
+
+- Renamed `HubAlertType::OVER_POWER_CONITION` to `OVER_POWER_CONDITION`. The old
+  spelling is gone.
+- `LWPConst.hpp`: documented the values of the hub, device, property, alert,
+  battery, button, colour and port number enums. The MicroPython bindings make
+  their modules and documentation from these enums.
+
+## 3.1.0 — 2026-12-06
+
+### `Port::getActiveModes()`
+
+New `virtual uint16_t Port::getActiveModes() const`: a bitmask of the modes
+the device currently sends data for — the mode selected with `setMode()`
+(or the device's default mode), or every mode of the combo selected with
+`setModeCombo()`; 0 while not known. Hosts that mirror port values (the
+B2OP hub's live stream) use it to know which modes' `getValue()` is current.
+
+Every port kind implements it:
+
+- `Local::Port` — from its own mode / combo state (the default mode picked
+  after enumeration included).
+- `Remote::Port`, `Virtual::Port` — recorded by successful `setMode()` /
+  `setModeCombo()` calls; cleared when the device changes. A remote port
+  starts at the device's default mode (selected on plug-in); a virtual port
+  at its emulated device's default mode when attached.
+- Subclasses use the new protected helpers `noteActiveMode()`,
+  `noteActiveCombo()` and `clearActiveModes()`, whose state the base
+  `getActiveModes()` returns.
+
+## 3.0.1 — 2026-12-04
+
+### Logging on chips without USB-Serial-JTAG
+
+`log.cpp` no longer needs the USB-Serial-JTAG driver: on chips without it
+(ESP32, ESP32-S2, ESP32-C2) `lpf2_log_printf()` falls back to `vprintf`
+(the ESP-IDF console) when no `lpf2_log_set_vprintf()` hook is set, and
+`lpf2_log_init()` does nothing. Chips with USB-Serial-JTAG behave as before.
+
+## 3.0.0 — 2026-11-29
+
+### Shared device ownership (`Port::device()`)
+
+`Port::device()` now returns `std::shared_ptr<Device>`. The port and its
+callers share ownership, so a handle can never dangle, and the handle
+tracks the physical port across unplug / re-plug:
+
+- **Unplug** → the port keeps the device, detached: `Device::_exists()`
+  is `false` and every member fails silently (no-op, neutral default
+  return value). `device()` returns an empty pointer meanwhile.
+- **Re-plug** of a device the same factory handles (the same motor, or
+  e.g. another encoder motor) → the port re-attaches the **same object**
+  and re-runs its `init()`. Held handles work again without refreshing.
+  Happens in `update()`, so no `device()` call is needed.
+- **Another kind of device**, or the port destroyed → the device is
+  removed for good (`Device::_removed()`), the protected
+  `Device::_onRemoved()` hook fires once (port still alive), and
+  `device()` builds a new one.
+
+- New `Device::_exists()` / `Device::_removed()` and the
+  `_onRemoved()` hook. Undo port registrations in `_onRemoved()`, not in
+  the destructor (the port may be gone by then).
+- Every member of `PortDevice` and all built-in devices (`BasicMotor`,
+  `EncoderMotor`, `TechnicColorSensor`, `TechnicDistanceSensor`,
+  `ColorDistanceSensor`, `HubLED`, `HubAccelerometer`, `HubGyroscope`)
+  checks `_exists()` first. `init()` must be idempotent (re-run on each
+  re-plug).
+- `Port::update()` now tracks the kept device (detach / re-attach /
+  remove) but still never constructs new ones; `device()` does that and
+  leaves a kept device alone, so tracking (and `init()`) runs on the
+  polling task only. A device-type change seen without a disconnect in
+  between is handled like a re-plug.
+- New protected `Port::notifyUnplugged()`: ports call it when they learn
+  of an unplug / link loss. The next sync detaches the device and re-runs
+  `init()` if the same kind is already back, so an unplug + re-plug
+  between two `update()` calls is not missed.
+- New protected `Device::_onDetached()` hook, fired on each attached →
+  detached transition (not on removal).
+- `Device` derives from `std::enable_shared_from_this<Device>`; a new
+  device is owned by a `shared_ptr` before its first `init()`, so
+  `weak_from_this()` works there.
+- `Port::~Port()` removes the attached device.
+- `syncDevice()` (tracking logic) is serialised by `m_syncMutex`; the
+  device pointer itself by `m_deviceMutex`. Removal and release of the
+  old device happen outside the pointer lock.
+
+### Shared ports and emulated devices
+
+Every API that hands out or stores a port or emulated device another
+party also holds now uses `std::shared_ptr`, so nothing has to outlive
+anything else:
+
+- `Hub::getPort()` returns `std::shared_ptr<Port>`. A `Remote::Port` may
+  outlive its `Hub`; it is then inert (members no-op, devices detached).
+- `PortExpanderControl::getPort()` / `PortExpander::getPort()` (Lpf2-ext)
+  return `std::shared_ptr<Port>`. Sub-ports keep only a weak reference to
+  the expander and are inert once it is gone.
+- `HubEmulation::attachPort()` takes `std::shared_ptr<Port>`; the built-in
+  ports / devices are shared too.
+- `Virtual::Port::attachDevice()` and `Local::EmulatedPort::attachDevice()`
+  take `std::shared_ptr<Virtual::Device>`. Ports unhook their value
+  callback from the device on detach / destruction.
+- `Virtual::PortExpanderDevice::attachPort()` (Lpf2-ext) takes
+  `std::shared_ptr<Port>`.
+
+`Virtual::Port::attachDevice()` used to put the caller's `Virtual::Device`
+into the port's owning device slot, so it was deleted by the port **and**
+by its real owner (`HubEmulation`, MicroPython wrapper) — a double free on
+detach. `device()` now returns a typed device (`HubLED`, `EncoderMotor`,
+`PortExpander`, ...) resolved through the factories, like on every other
+port. `attachDevice()` / `detachDevice()` act as plug / unplug for it
+(attach always counts as a re-plug: same kind → same object, fresh
+`init()`). `Virtual::Port::_update()` forwards to the emulated device's
+`update()`.
+
+### Devices follow BLE reconnects and port expander re-plugs
+
+- **Remote hub**: on BLE disconnect every `Remote::Port` reports no
+  device (the hub forgets its setup), so held devices detach.
+  `Hub::update()` now polls the ports also while disconnected. On
+  reconnect `ATTACHED_IO` re-attaches the same objects with a fresh
+  `init()` and the default mode is selected again. A re-reported port
+  without `DETACHED_IO` (implicit detach) also re-runs `init()`.
+- **Port expander** (Lpf2-ext): unplugging the expander detaches the
+  devices on its sub-ports (`_onDetached()`); re-plugging re-attaches
+  them. Removing the expander for good leaves its sub-ports inert.
+
+### Breaking changes
+
+- `Port::device()` and `DeviceManager::device()` return
+  `std::shared_ptr<Device>` instead of `Device *`.
+- `Lpf2::DeviceSlot` and `Port::deviceHandle()` are removed. Hold the
+  `shared_ptr` from `device()` instead and check `_exists()` /
+  `_removed()` if needed.
+- Unplug no longer destroys the device; re-plugging the same kind
+  reuses the object. Devices must tolerate `init()` being called again.
+- On a `Virtual::Port`, `device()` returns the typed device built by the
+  factories, not the attached `Virtual::Device`.
+- Custom `PortDevice` subclasses should start every member that touches
+  `m_port` with `if (!_exists()) return ...;` and move port cleanup from
+  the destructor to `_onRemoved()`.
+- `Hub::getPort()` returns `std::shared_ptr<Port>` instead of `Port *`.
+- `HubEmulation::attachPort()` takes `std::shared_ptr<Port>`.
+- `Virtual::Port::attachDevice()` takes `std::shared_ptr<Virtual::Device>`
+  instead of `Virtual::Device *`; `Local::EmulatedPort::attachDevice()`
+  takes it instead of `Virtual::Device &`.
+- Lpf2-ext: `PortExpander::getPort()` returns `std::shared_ptr<Port>`;
+  `Virtual::PortExpanderDevice::attachPort()` takes `std::shared_ptr<Port>`;
+  `PortExpander::Port`'s constructor takes `std::weak_ptr<Device>`.
+- `Port::device()` no longer detaches / re-attaches a kept device; only
+  `update()` (and plug-style calls like `Virtual::Port::attachDevice()`)
+  do.
+- `Port::swapDevice()` (protected) takes `std::shared_ptr<Device>`.
+
+```cpp
+// before
+if (auto *dev = portA.device()) { ... }
+auto *m = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev);
+Lpf2::Virtual::GenericDevice led(Lpf2::DeviceDescriptors::HUB_LED);
+ledPort.attachDevice(&led);
+emu.attachPort(Lpf2::PortNum(0), &localPort);
+
+// after
+if (auto dev = portA.device()) { ... }
+auto *m = dynamic_cast<Lpf2::Devices::BasicMotorControl *>(dev.get());
+auto led = std::make_shared<Lpf2::Virtual::GenericDevice>(Lpf2::DeviceDescriptors::HUB_LED);
+ledPort.attachDevice(led);
+emu.attachPort(Lpf2::PortNum(0), localPort); // std::shared_ptr<Lpf2::Port>
+```
+
 ## 2.8.1 — 2026-10-03
 
 ### Thread-safe value-change callback (`Port`)

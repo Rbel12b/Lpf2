@@ -17,6 +17,8 @@
 
 #pragma once
 
+#include <memory>
+
 #include "Lpf2/config.hpp"
 #include "Lpf2/LWPConst.hpp"
 #include <NimBLEDevice.h>
@@ -71,12 +73,13 @@ namespace Lpf2
 
         HubType m_hubType = HubType::UNKNOWNHUB;
 
-        std::unordered_map<PortNum, Port*> m_attachedPorts;
+        std::unordered_map<PortNum, std::shared_ptr<Port>> m_attachedPorts;
         /**
-         * @brief ports that are owned by this class, they will be destructed in the destructor.
+         * @brief built-in ports / devices created by this class (also shared
+         * through m_attachedPorts / the ports).
          */
-        std::unordered_map<PortNum, Virtual::Port*> m_ownedPorts;
-        std::vector<Virtual::GenericDevice*> m_ownedDevices;
+        std::unordered_map<PortNum, std::shared_ptr<Virtual::Port>> m_ownedPorts;
+        std::vector<std::shared_ptr<Virtual::GenericDevice>> m_ownedDevices;
 
         /**
          * @brief a map that contains if a port has a device attached,
@@ -212,8 +215,9 @@ namespace Lpf2
         /**
          * @brief Attach a port object, the class will take care of the devices atached/detached.
          * @param portNum The port number that will be assigned to the port.
-         * @param port The port object, it's lifetime must exceed the HubEmulation instance's lifetime.
+         * @param port The port object; the emulation shares ownership of it,
+         * so the caller may drop its own reference.
          */
-        void attachPort(PortNum portNum, Port* port);
+        void attachPort(PortNum portNum, std::shared_ptr<Port> port);
     };
 }; // namespace Lpf2

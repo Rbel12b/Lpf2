@@ -55,16 +55,22 @@ namespace Lpf2::Devices
 
     float HubGyroscope::getX()
     {
+        if (!_exists())
+            return 0.0f;
         return m_port.getValue(0, 0);
     }
 
     float HubGyroscope::getY()
     {
+        if (!_exists())
+            return 0.0f;
         return m_port.getValue(0, 1);
     }
 
     float HubGyroscope::getZ()
     {
+        if (!_exists())
+            return 0.0f;
         return m_port.getValue(0, 2);
     }
 }; // namespace Lpf2::Devices

@@ -20,6 +20,7 @@
 #include "Lpf2/config.hpp"
 #include "Lpf2/Port.hpp"
 #include <memory>
+#include <atomic>
 
 namespace Lpf2
 {
@@ -28,6 +29,15 @@ namespace Lpf2
 
 namespace Lpf2::Remote
 {
+    /**
+     * @brief A port of a remote (BLE) hub, created and shared by `Lpf2::Hub`.
+     *
+     * Shared ownership: `Hub::getPort()` hands out `std::shared_ptr`s and the
+     * object may outlive its Hub. On BLE disconnect the port reports no
+     * device (held devices detach) and re-attaches them when the hub
+     * reconnects with the same devices. Once the Hub is destroyed the port is
+     * inert: every member no-ops and devices stay detached.
+     */
     class Port : public Lpf2::Port
     {
         friend class Lpf2::Hub;
@@ -53,7 +63,7 @@ namespace Lpf2::Remote
         PortNum getPortNum() const { return m_portNum; }
 
     protected:
-        Hub *m_remote;
+        std::atomic<Hub *> m_remote; // nulled by ~Hub
         DeviceType m_lastDevType = DeviceType::UNKNOWNDEVICE;
         PortNum m_portNum = 0;
 

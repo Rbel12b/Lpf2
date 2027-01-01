@@ -44,7 +44,7 @@ namespace Lpf2
             m_port.manageDevice();
         }
 
-        Device *device() const { return const_cast<Port &>(m_port).device(); }
+        std::shared_ptr<Device> device() const { return const_cast<Port &>(m_port).device(); }
 
         DeviceType getDeviceType() const { return m_port.getDeviceType(); }
 
