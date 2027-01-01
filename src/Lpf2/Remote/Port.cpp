@@ -143,6 +143,7 @@ namespace Lpf2::Remote
         payload.push_back((time >> 8) & 0xFF);
         payload.push_back(speedToRaw(speed));
         payload.push_back(maxPower);
+        payload.push_back((uint8_t)endState);
         payload.push_back(useProfile);
         remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
     }
@@ -159,6 +160,7 @@ namespace Lpf2::Remote
         payload.push_back((degrees >> 24) & 0xFF);
         payload.push_back(speedToRaw(speed));
         payload.push_back(maxPower);
+        payload.push_back((uint8_t)endState);
         payload.push_back(useProfile);
         remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
     }
@@ -175,6 +177,7 @@ namespace Lpf2::Remote
         payload.push_back((absPos >> 24) & 0xFF);
         payload.push_back(speedToRaw(speed));
         payload.push_back(maxPower);
+        payload.push_back((uint8_t)endState);
         payload.push_back(useProfile);
         remote->writeValue(MessageType::PORT_OUTPUT_COMMAND, payload);
     }
@@ -184,6 +187,6 @@ namespace Lpf2::Remote
         writeData(2, {uint8_t((pos >> 0) & 0xFF),
                       uint8_t((pos >> 8) & 0xFF),
                       uint8_t((pos >> 16) & 0xFF),
-                      uint8_t((pos >> 14) & 0xFF)});
+                      uint8_t((pos >> 24) & 0xFF)});
     }
 }; // namespace Lpf2::Remote

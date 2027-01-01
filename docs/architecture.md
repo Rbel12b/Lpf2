@@ -14,6 +14,8 @@ include/Lpf2/
 ├── DeviceManager.hpp         # Deprecated shim — Port now owns device lifecycle directly
 ├── Hub.hpp                   # LEGO Hub BLE control
 ├── HubEmulation.hpp          # LEGO Hub BLE emulation
+├── SimpleHub.hpp             # High-level wrapper around Hub
+├── PowerFunctions.hpp        # Power Functions IR sender
 ├── Devices/                  # Concrete device implementations
 │   ├── BasicMotor.hpp
 │   ├── EncoderMotor.hpp

@@ -1123,10 +1123,10 @@ namespace Lpf2
         std::vector<uint8_t> payload;
         payload.push_back((uint8_t)portNum);
         payload.push_back(mode);
-        payload.push_back((delta >> 0) && 0xFF);
-        payload.push_back((delta >> 8) && 0xFF);
-        payload.push_back((delta >> 16) && 0xFF);
-        payload.push_back((delta >> 24) && 0xFF);
+        payload.push_back((delta >> 0) & 0xFF);
+        payload.push_back((delta >> 8) & 0xFF);
+        payload.push_back((delta >> 16) & 0xFF);
+        payload.push_back((delta >> 24) & 0xFF);
         payload.push_back(notify ? 1 : 0);
         pending(MessageType::PORT_INPUT_FORMAT_SETUP_SINGLE);
         writeValue(MessageType::PORT_INPUT_FORMAT_SETUP_SINGLE, payload);

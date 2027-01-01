@@ -114,8 +114,8 @@ namespace Lpf2::Devices
         int setMode(uint8_t modeNum, float delta = 1.0f) override;
 
     private:
-        bool m_comboActive = false;
-        uint8_t m_modeActive = 0;
+        /// Select the mode (or the combo with it) unless the port already sends its data.
+        void ensureMode(uint8_t modeNum);
     };
 
     class TechnicColorSensorFactory : public DeviceFactory

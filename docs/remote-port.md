@@ -1,5 +1,7 @@
 # Remote Port (Hub-connected Device)
 
+For simple programs, see the high-level class [`SimpleHub`](simple-hub.md).
+
 `Remote::Port` proxies a device attached to a LEGO Hub over BLE.
 
 ## Connecting to a hub
@@ -32,6 +34,14 @@ void loop()
     }
 }
 ```
+
+### Several hubs
+
+All `Hub` objects share one BLE scan, and `init()` redirects it: let one hub
+search at a time, and compare `getHubType()` before `connectHub()` (or pass an
+address to `init()`). See `examples/PoweredUpRemote/` and
+`examples/TwoTrainHubs/`. NimBLE allows 3 connections unless
+`CONFIG_BT_NIMBLE_MAX_CONNECTIONS` is raised.
 
 ## Using a port
 

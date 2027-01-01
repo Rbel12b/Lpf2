@@ -58,7 +58,6 @@ namespace Lpf2::Devices
         if (!_exists())
             return false;
         m_port.setModeCombo(0); //0x0063
-        m_comboActive = true;
         return true;
     }
 
@@ -70,10 +69,7 @@ namespace Lpf2::Devices
     {
         if (!_exists())
             return ColorIDX::NONE;
-        if (!m_comboActive || m_modeActive != MODE_COLOR)
-        {
-            setMode(MODE_COLOR);
-        }
+        ensureMode(MODE_COLOR);
 
         return ColorIDX((int)m_port.getValue(MODE_COLOR, 0));
     }
@@ -82,10 +78,7 @@ namespace Lpf2::Devices
     {
         if (!_exists())
             return 0.0f;
-        if (!m_comboActive || m_modeActive != MODE_REFLT)
-        {
-            setMode(MODE_REFLT);
-        }
+        ensureMode(MODE_REFLT);
 
         return m_port.getValue(MODE_REFLT, 0);
     }
@@ -94,10 +87,7 @@ namespace Lpf2::Devices
     {
         if (!_exists())
             return 0.0f;
-        if (m_modeActive != MODE_AMBI)
-        {
-            setMode(MODE_AMBI);
-        }
+        ensureMode(MODE_AMBI);
 
         return m_port.getValue(MODE_AMBI, 0);
     }
@@ -109,10 +99,7 @@ namespace Lpf2::Devices
             r = g = b = 0;
             return;
         }
-        if (!m_comboActive || m_modeActive != MODE_RGB)
-        {
-            setMode(MODE_RGB);
-        }
+        ensureMode(MODE_RGB);
 
         r = (uint16_t)m_port.getValue(MODE_RGB, 0);
         g = (uint16_t)m_port.getValue(MODE_RGB, 1);
@@ -126,10 +113,7 @@ namespace Lpf2::Devices
             h = s = v = 0;
             return;
         }
-        if (!m_comboActive || m_modeActive != MODE_HSV)
-        {
-            setMode(MODE_HSV);
-        }
+        ensureMode(MODE_HSV);
 
         h = (uint16_t)m_port.getValue(MODE_HSV, 0);
         s = (uint16_t)m_port.getValue(MODE_HSV, 1);
@@ -155,19 +139,22 @@ namespace Lpf2::Devices
         m_port.writeData(MODE_LIGHT, data);
     }
 
+    void TechnicColorSensor::ensureMode(uint8_t modeNum)
+    {
+        if (!(m_port.getActiveModes() & (1u << modeNum)))
+            setMode(modeNum);
+    }
+
     int TechnicColorSensor::setMode(uint8_t modeNum, float delta)
     {
         if (!_exists())
             return 1;
         if (modeNum == 0 || modeNum == 1 || modeNum == 5 || modeNum == 6)
         {
-            m_comboActive = true;
             return m_port.setModeCombo(0, {delta, delta, delta, delta});
         }
         else
         {
-            m_modeActive = modeNum;
-            m_comboActive = false;
             return m_port.setMode(modeNum, delta);
         }
     }

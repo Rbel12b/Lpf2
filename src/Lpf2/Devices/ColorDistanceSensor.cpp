@@ -75,10 +75,7 @@ namespace Lpf2::Devices
     {
         if (!_exists())
             return ColorIDX::NONE;
-        if (!m_comboActive || m_modeActive != MODE_COLOR)
-        {
-            setMode(MODE_COLOR);
-        }
+        ensureMode(MODE_COLOR);
 
         return ColorIDX((int)m_port.getValue(MODE_COLOR, 0));
     }
@@ -87,10 +84,7 @@ namespace Lpf2::Devices
     {
         if (!_exists())
             return 0.0f;
-        if (!m_comboActive || m_modeActive != MODE_DIST)
-        {
-            setMode(MODE_DIST);
-        }
+        ensureMode(MODE_DIST);
 
         return m_port.getValue(MODE_DIST, 0);
     }
@@ -99,10 +93,7 @@ namespace Lpf2::Devices
     {
         if (!_exists())
             return 0.0f;
-        if (!m_comboActive || m_modeActive != MODE_REFLT)
-        {
-            setMode(MODE_REFLT);
-        }
+        ensureMode(MODE_REFLT);
 
         return m_port.getValue(MODE_REFLT, 0);
     }
@@ -111,10 +102,7 @@ namespace Lpf2::Devices
     {
         if (!_exists())
             return 0.0f;
-        if (!m_comboActive || m_modeActive != MODE_AMBI)
-        {
-            setMode(MODE_AMBI);
-        }
+        ensureMode(MODE_AMBI);
 
         return m_port.getValue(MODE_AMBI, 0);
     }
@@ -126,10 +114,7 @@ namespace Lpf2::Devices
             r = g = b = 0;
             return;
         }
-        if (!m_comboActive || m_modeActive != MODE_RGB)
-        {
-            setMode(MODE_RGB);
-        }
+        ensureMode(MODE_RGB);
 
         r = static_cast<uint16_t>(m_port.getValue(MODE_RGB, 0));
         g = static_cast<uint16_t>(m_port.getValue(MODE_RGB, 1));
@@ -150,19 +135,22 @@ namespace Lpf2::Devices
         m_port.writeData(MODE_LED, {(uint8_t)color});
     }
 
+    void ColorDistanceSensor::ensureMode(uint8_t modeNum)
+    {
+        if (!(m_port.getActiveModes() & (1u << modeNum)))
+            setMode(modeNum);
+    }
+
     int ColorDistanceSensor::setMode(uint8_t modeNum, float delta)
     {
         if (!_exists())
             return 1;
         if (modeNum == 0 || modeNum == 1 || modeNum == 2 || modeNum == 3 || modeNum == 6)
         {
-            m_comboActive = true;
             return m_port.setModeCombo(0, {delta, delta, delta, delta, delta});
         }
         else
         {
-            m_modeActive = modeNum;
-            m_comboActive = false;
             return m_port.setMode(modeNum, delta);
         }
     }

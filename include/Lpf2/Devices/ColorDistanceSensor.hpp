@@ -118,8 +118,8 @@ namespace Lpf2::Devices
         inline static const uint8_t MODE_IR = 7;
 
     private:
-        bool m_comboActive = false;
-        uint8_t m_modeActive = 0;
+        /// Select the mode (or the combo with it) unless the port already sends its data.
+        void ensureMode(uint8_t modeNum);
     };
 
     class ColorDistanceSensorFactory : public DeviceFactory

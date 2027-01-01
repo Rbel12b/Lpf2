@@ -1,5 +1,34 @@
 # Changelog
 
+## 3.3.0 — 2027-01-01
+
+- New `Lpf2::SimpleHub` (`Lpf2/SimpleHub.hpp`): high-level access to a hub or
+  Powered Up remote. It connects and reconnects, finds motors, lights and
+  sensors by itself and reports input through callbacks. See
+  `docs/simple-hub.md`. Interface idea:
+  [esp32_PoweredUp](https://github.com/lemio/esp32_PoweredUp) by Geert Roumen.
+- New `Lpf2::PowerFunctions` (`Lpf2/PowerFunctions.hpp`): controls LEGO Power
+  Functions IR receivers. Based on
+  [Arduino-PowerFunctions](https://github.com/jurriaan/Arduino-PowerFunctions) by
+  Jurriaan Pruis and its version in Legoino (MIT License, notice in the files).
+  See `docs/power-functions.md`.
+- Fixed: `Remote::Port::startSpeedForTime()`, `startSpeedForDegrees()` and
+  `gotoAbsPosition()` left the end state out of the message, so `endState` had
+  no effect and `useProfile` was sent in its place.
+- Fixed: the getters of `ColorDistanceSensor` and `TechnicColorSensor` selected
+  the mode again on every call, except for the color. They now do so only if the
+  port does not already send that mode. `TechnicColorSensor::getAmbientLight()`
+  also selects its mode again after another getter was used.
+- Fixed: `Hub::setPortMode()` sent every byte of `delta` as 0 or 1, so remote
+  ports ignored other deltas than 0 and 1.
+- Fixed: `Remote::Port::presetEncoder()` sent a wrong highest byte for
+  positions beyond about +/- 16000.
+- New examples, adapted from [Legoino](https://github.com/corneliusmunz/legoino)
+  (MIT License, see `examples/LEGOINO_LICENSE`): train, Technic, Boost, Duplo and
+  Mario hubs, sensors, Powered Up remotes, several hubs at once, and Power
+  Functions IR. The list is in `docs/getting-started.md`.
+- New examples `Simple*` for `SimpleHub`, after those of esp32_PoweredUp.
+
 ## 3.2.0 — 2026-12-30
 
 - Renamed `HubAlertType::OVER_POWER_CONITION` to `OVER_POWER_CONDITION`. The old
