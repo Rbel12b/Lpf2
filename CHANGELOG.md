@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.3.1 — 2027-01-02
+
+- Fixed: remote ports selected mode 4 on every motor, also on motors with fewer
+  modes. The hub rejected that (`Hub error: errorType: 6, msgType: 65`). They now
+  select mode 0 on these.
+- `Hub` waits 500 ms instead of 200 ms for an answer: hubs can be slower than
+  that after connecting (`Request timed out`).
+- `Hub` asks for the mode combinations of a port only if the port reports that it
+  has any.
+
 ## 3.3.0 — 2027-01-01
 
 - New `Lpf2::SimpleHub` (`Lpf2/SimpleHub.hpp`): high-level access to a hub or

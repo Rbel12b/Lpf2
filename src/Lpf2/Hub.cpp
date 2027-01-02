@@ -26,6 +26,10 @@
 
 namespace Lpf2
 {
+    // Hubs answer slowly (about 300 ms) while they report their devices
+    static constexpr size_t REQUEST_TIMEOUT_MS = 500;
+    static constexpr uint8_t CAP_COMBINABLE = 0x04; // the port has mode combinations
+
     /**
      * Derived class which could be added as an instance to the BLEClient for callback handling
      * The current hub is given as a parameter in the constructor to be able to set the
@@ -744,6 +748,16 @@ namespace Lpf2
             if (isPending_warn())
                 break;
 
+            // Without combinations the hub does not answer the request for them
+            if (m_dataRequestState.mode == 1 &&
+                !(_getPort(m_dataRequestState.portNum)->m_capabilities & CAP_COMBINABLE))
+            {
+                m_dataRequestState.mode = 0;
+                m_dataRequestState.info = 0;
+                m_dataRequestState.state = DataRequestingState::PORT_MODE;
+                break;
+            }
+
             LPF2_LOG_D("Requesting port info: infoType: %i, portNum: 0x%02X",
                        m_dataRequestState.mode + 1, (int)m_dataRequestState.portNum);
 
@@ -1044,7 +1058,7 @@ namespace Lpf2
         if (!isConnected())
             return;
 
-        if (m_pendingRequest.valid && LPF2_GET_TIME() - m_pendingRequest.sentTime >= 200)
+        if (m_pendingRequest.valid && LPF2_GET_TIME() - m_pendingRequest.sentTime >= REQUEST_TIMEOUT_MS)
         {
             LPF2_LOG_E("Request timed out: msgType: %i", (int)m_pendingRequest.msgType);
             m_pendingRequest.valid = false;

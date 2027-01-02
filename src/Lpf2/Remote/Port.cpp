@@ -29,7 +29,9 @@ namespace Lpf2::Remote
             clearActiveModes();
             if (m_deviceType != DeviceType::UNKNOWNDEVICE)
             {
-                setMode(getDefaultMode(m_deviceType));
+                // Simple motors have fewer modes than the default one for motors
+                const uint8_t mode = getDefaultMode(m_deviceType);
+                setMode(mode < getModeCount() ? mode : 0);
             }
         }
     }
