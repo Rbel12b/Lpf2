@@ -19,6 +19,7 @@
 #pragma once
 
 #include <memory>
+#include <mutex>
 
 #include "Lpf2/config.hpp"
 #include "Lpf2/LWPConst.hpp"
@@ -129,6 +130,15 @@ namespace Lpf2
         void setName(std::string name);
 
     private:
+        /// Way from the BLE client to this Hub. A connection ends some time after
+        /// the Hub was destroyed: until then its callbacks find `hub` empty.
+        struct Link
+        {
+            std::recursive_mutex mutex; // held during a callback
+            Hub *hub;
+        };
+        std::shared_ptr<Link> m_link;
+
         std::unordered_map<PortNum, std::shared_ptr<Remote::Port>> m_remotePorts;
         std::unordered_map<PortNum, DeviceType> m_attachedPortsDevice; // Ports with attached devices
 

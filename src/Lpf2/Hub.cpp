@@ -32,18 +32,17 @@ namespace Lpf2
 
     /**
      * Derived class which could be added as an instance to the BLEClient for callback handling
-     * The current hub is given as a parameter in the constructor to be able to set the
+     * The link to the hub is given as a parameter in the constructor to be able to set the
      * status flags on a disconnect event accordingly
      */
     class HubClientCallback : public BLEClientCallbacks
     {
 
-        Hub *_lpf2Hub;
+        std::shared_ptr<Hub::Link> m_link;
 
     public:
-        HubClientCallback(Hub *lpf2Hub) : BLEClientCallbacks()
+        HubClientCallback(std::shared_ptr<Hub::Link> link) : BLEClientCallbacks(), m_link(std::move(link))
         {
-            _lpf2Hub = lpf2Hub;
         }
 
         void onConnect(BLEClient *bleClient) override
@@ -52,9 +51,13 @@ namespace Lpf2
 
         void onDisconnect(BLEClient *bleClient, int reason) override
         {
-            _lpf2Hub->m_connecting = false;
-            _lpf2Hub->m_connected = false;
-            _lpf2Hub->onDisconnect();
+            std::lock_guard<std::recursive_mutex> lock(m_link->mutex);
+            if (Hub *hub = m_link->hub)
+            {
+                hub->m_connecting = false;
+                hub->m_connected = false;
+                hub->onDisconnect();
+            }
             LPF2_LOG_D("Disconnected client, reason: %i", reason);
         }
     };
@@ -935,32 +938,38 @@ namespace Lpf2
      * @brief Constructor
      */
     Hub::Hub()
-        : m_rateLimiter(5)
+        : m_link(std::make_shared<Link>()), m_rateLimiter(5)
     {
+        m_link->hub = this;
     }
 
     Hub::~Hub()
     {
+        {
+            // Waits for a callback that is running
+            std::lock_guard<std::recursive_mutex> lock(m_link->mutex);
+            m_link->hub = nullptr;
+        }
+
+        // After NimBLEDevice::deinit() there is no scan and no connection
+        const bool bleUp = NimBLEDevice::isInitialized();
+
         // Stop scan and drop callback pointer before freeing it — NimBLE fires callbacks from
         // its own task and will crash with InstrFetchProhibited if it invokes a deleted vtable.
-        if (m_bleScan)
+        if (m_bleScan && bleUp)
         {
             m_bleScan->stop();
             m_bleScan->setScanCallbacks(nullptr, false);
             m_bleScan = nullptr;
         }
 
-        // Disconnect and drop the peer client too, for the same reason.
+        // Disconnect and drop the peer client too. NimBLE deletes it, and the
+        // callbacks, once the connection has ended.
         if (m_bleServerAddress)
         {
-            NimBLEClient *pClient = NimBLEDevice::getClientByPeerAddress(*m_bleServerAddress);
+            NimBLEClient *pClient = bleUp ? NimBLEDevice::getClientByPeerAddress(*m_bleServerAddress) : nullptr;
             if (pClient)
-            {
-                pClient->setClientCallbacks(nullptr, false);
-                if (pClient->isConnected())
-                    pClient->disconnect();
                 NimBLEDevice::deleteClient(pClient);
-            }
             delete m_bleServerAddress;
             m_bleServerAddress = nullptr;
         }
@@ -1336,7 +1345,7 @@ namespace Lpf2
         LPF2_LOG_D("Connected to: %s, RSSI: %d", pClient->getPeerAddress().toString().c_str(), pClient->getRssi());
 
         // Register disconnect callback BEFORE any GATT op so peer drops during discovery get logged.
-        pClient->setClientCallbacks(new HubClientCallback(this), true);
+        pClient->setClientCallbacks(new HubClientCallback(m_link), true);
 
         // Discover ALL services (no UUID filter). Some LEGO hubs reject "Find By Type Value"
         // (filtered discovery) with 128-bit UUIDs; walking all primaries works instead.
@@ -1376,7 +1385,13 @@ namespace Lpf2
         // register notifications (callback function) for the characteristic
         if (m_bleHubCharacteristic->canNotify())
         {
-            m_bleHubCharacteristic->subscribe(true, std::bind(&Hub::notifyCallback, this, std::placeholders::_1, std::placeholders::_2, std::placeholders::_3, std::placeholders::_4), true);
+            auto callback = [link = m_link](NimBLERemoteCharacteristic *characteristic, uint8_t *data, size_t length, bool isNotify)
+            {
+                std::lock_guard<std::recursive_mutex> lock(link->mutex);
+                if (link->hub)
+                    link->hub->notifyCallback(characteristic, data, length, isNotify);
+            };
+            m_bleHubCharacteristic->subscribe(true, callback, true);
         }
 
         // Set states

@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3.2 — 2027-01-02
+
+- Fixed: destroying a connected `Hub` or `SimpleHub` could crash. The connection
+  ends a little later, and a message that arrived until then was still given to
+  the destroyed object.
+- A `Hub` may be destroyed after `NimBLEDevice::deinit()`.
+
 ## 3.3.1 — 2027-01-02
 
 - Fixed: remote ports selected mode 4 on every motor, also on motors with fewer
